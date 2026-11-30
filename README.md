@@ -15,7 +15,7 @@ Sixteen hand-built scenes drawn entirely out of text characters, each one reacti
 
 <img src="docs/gallery.jpg" alt="All 16 Studyloom scenes">
 
-<sub>Still frames rendered headlessly and brightened for the README. In the app everything moves, and it looks richer.</sub>
+<sub>Still frames from the app. In the app everything moves.</sub>
 
 </div>
 
