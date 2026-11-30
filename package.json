@@ -1,7 +1,7 @@
 {
   "name": "studyloom",
   "productName": "Studyloom",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "description": "Endless generative focus music",
   "main": "main.js",
   "author": "Aalian",
@@ -12,6 +12,7 @@
     "icon": "icon.png",
     "files": [
       "main.js",
+      "preload.js",
       "index.html",
       "ascii.js",
       "icon.png",

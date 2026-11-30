@@ -1379,8 +1379,18 @@ const Guitar = (() => {
       for (let r = r0; r <= r1; r++) { const a = r * cols; on.fill(0, a + c0, a + c1 + 1); halo.fill(0, a + c0, a + c1 + 1); }
 
       const SX = 3, SY = 5, n = SX * SY;
+      // battery: the lighting of the top and back is the same everywhere this frame, so work it out once,
+      // and skip cells that lie clearly outside the guitar's outline (most of the box round a long thin neck)
+      const litTop = lit(0, 0, 1), litBack = lit(0, 0, -1);
+      const pad = Math.hypot(cw, line) / unit; // a cell's diagonal, in body units, as a safety margin
+      const BODY_T = 1 + BODY_D + pad, NECK_T = Math.max(NECK_W * 1.15, HEAD_W) + NECK_D + pad;
       for (let r = r0; r <= r1; r++) {
         for (let col = c0; col <= c1; col++) {
+          {
+            const dx = (col + 0.5) * cw - cx, dy = (r + 0.5) * line - cy;
+            const u = (dx * ax + dy * ay) / unit + MID, tt = Math.abs((dx * bx + dy * by) / unit);
+            if (u < -1 - pad || u > HEAD_END + pad || tt > (u > BODY_END + pad ? NECK_T : BODY_T)) continue;
+          }
           let cov = 0, sum = 0, hole = 0, ring = 0, fret = 0, peg = 0;
           for (let j = 0; j < SY; j++) {
             for (let i = 0; i < SX; i++) {
@@ -1392,7 +1402,7 @@ const Guitar = (() => {
               const v = hh.v, h = hh.h;
               let val;
               if (hh.face === 'w+') {
-                const base = lit(0, 0, 1);
+                const base = litTop;
                 if (u > NUT) {
                   val = base * 0.75;
                   if (u < NUT + 0.05) val = 1; // the nut
@@ -1413,7 +1423,7 @@ const Guitar = (() => {
                   }
                 }
               } else if (hh.face === 'w-') {
-                val = lit(0, 0, -1) * (u > BODY_END ? 0.65 : 0.72);
+                val = litBack * (u > BODY_END ? 0.65 : 0.72);
                 if (u < BODY_END && Math.abs(v) < 0.025) val = Math.min(1, val + 0.22); // the seam down the back
               } else {
                 val = lit(-dW(u), hh.face === 'v+' ? 1 : -1, 0) * 0.82; // the sides
@@ -3085,13 +3095,32 @@ const Ascii = (() => {
   addEventListener('resize', resize);
 
   let last = performance.now(), T = 0, lvl = 0;
-  // Battery: draw at 30 fps (60 only while you drag a lute string), and not at all when the window can't be seen.
-  let lastDraw = 0, accent = '';
+  // Battery: draw at 30 fps (60 only while you drag a lute string or pick a scene), 24 on battery power,
+  // 20 while the window isn't the one you're using, 15 while the music is paused, and not at all when the
+  // window is minimised or hidden. The desktop app keeps timers running in the background for the music,
+  // which also means the page never reports itself hidden, so the app tells us directly (preload.js).
+  let lastDraw = 0, accent = '', rafId = 0;
+  let winHidden = false, winFocused = true, onBattery = false;
+  const canSee = () => !document.hidden && !winHidden;
+  function fps() {
+    if (drag != null || $('picker').classList.contains('open') || guitar.dragging()) return 60;
+    let f = onBattery ? 24 : 30;
+    if (!winFocused) f = Math.min(f, 20);
+    if (!Engine.isPlaying()) f = Math.min(f, 15);
+    return f;
+  }
+  function wake() { if (!rafId && canSee()) { last = performance.now(); rafId = requestAnimationFrame(frame); } }
+  if (window.studyloomApp) window.studyloomApp.onWindowState((st) => {
+    winHidden = !!st.hidden; winFocused = !!st.focused;
+    wake();
+  });
+  else { addEventListener('focus', () => { winFocused = true; }); addEventListener('blur', () => { winFocused = false; }); }
+  document.addEventListener('visibilitychange', wake);
+  if (navigator.getBattery) navigator.getBattery().then((b) => { const u = () => { onBattery = !b.charging; }; u(); b.addEventListener('chargingchange', u); }).catch(() => {});
   function frame(now) {
-    requestAnimationFrame(frame);
-    if (document.hidden) { last = now; return; }
-    const smooth = drag != null || $('picker').classList.contains('open');
-    if (!smooth && now - lastDraw < 1000 / 30 - 2) return;
+    if (!canSee()) { rafId = 0; return; } // stop the loop entirely; wake() starts it again
+    rafId = requestAnimationFrame(frame);
+    if (now - lastDraw < 1000 / fps() - 2) return;
     lastDraw = now;
     const dt = Math.min(0.05, (now - last) / 1000); last = now; T += dt;
     lvl += (Engine.level() - lvl) * 0.1;
@@ -3293,7 +3322,7 @@ const Ascii = (() => {
   window.SL = { start, setPlayIcon, poke, sceneId: () => current.id, store, guitarRoll: () => guitar._roll() };
   $('nowName').textContent = current.name;
   $('nowSub').textContent = current.tags.join(' · ') + '  —  ' + current.blurb;
-  resize(); requestAnimationFrame(frame);
+  resize(); wake();
 })();
 </script>
 <script>// Studyloom focus: a Pomodoro / countdown timer and a record of focus time kept by day, for as long as you use it.
