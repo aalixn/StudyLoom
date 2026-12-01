@@ -25,6 +25,18 @@
   #cStrip i.done { background: rgba(255,255,255,.5); }
   #cStrip i.cur { background: #fff; box-shadow: 0 0 8px rgba(255,255,255,.45); }
   #cStrip i.cur.brk { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  #cGhost { width: min(420px, 70vw); }
+  #cGhost[hidden] { display: none; }
+  #cGhost .gt { position: relative; height: 4px; border-radius: 3px; background: rgba(255,255,255,.14); }
+  #cGhost .gf { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 3px; background: #8fd3b0; transition: width .5s linear, background .8s; }
+  #cGhost.gold .gf { background: #f5d48a; box-shadow: 0 0 10px rgba(245,212,138,.6); }
+  #cGhost .ga, #cGhost .gb { position: absolute; top: -5px; width: 2px; height: 14px; border-radius: 1px; transform: translateX(-1px); transition: left .5s linear; }
+  #cGhost .ga { background: rgba(255,255,255,.35); } #cGhost .gb { background: rgba(255,255,255,.75); }
+  #cGhost .gy { position: absolute; top: -4px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transform: translateX(-6px); box-shadow: 0 0 8px rgba(255,255,255,.6); transition: left .5s linear, background .8s; }
+  #cGhost.gold .gy { background: #f5d48a; }
+  #cGhost .gl { position: relative; height: 14px; margin-top: 8px; font-size: 10.5px; letter-spacing: .12em; color: rgba(243,239,232,.55); }
+  #cGhost .gl span { position: absolute; transform: translateX(-50%); white-space: nowrap; transition: left .5s linear; }
+  #cGhost .ga[hidden], #cGhost .gb[hidden], #cGhost .gl span[hidden] { display: none; }
   #cLabel { font-size: 13px; letter-spacing: .24em; text-transform: lowercase; color: rgba(243,239,232,.78); text-shadow: 0 1px 8px rgba(0,0,0,.8); white-space: nowrap; }
   #clockUi .cBtns { display: flex; gap: 8px; pointer-events: auto; }
   #clockUi .cBtns button { pointer-events: auto; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
@@ -177,6 +189,7 @@
 <div id="timerBadge" class="glass ui"></div>
 <div id="clockUi">
   <div id="cStrip"></div>
+  <div id="cGhost" hidden><div class="gt"><div class="gf"></div><i class="ga"></i><i class="gb"></i><b class="gy"></b></div><div class="gl"><span class="la">avg</span><span class="lb">best</span></div></div>
   <div id="cLabel">ready to focus</div>
   <div class="cBtns ui"><button id="cReset" class="ghost">Reset</button><button id="cStart" class="primary">Start focus</button><button id="cSkip" class="ghost">Skip</button></div>
 </div>
@@ -222,7 +235,7 @@
 <div id="focus" class="glass ui">
   <div class="tabs"><button class="tab on" data-tab="stats">Stats</button><button class="tab" data-tab="timer">Timer settings</button><button class="x" id="focusClose" title="Close">×</button></div>
   <div class="pane" id="paneTimer" hidden>
-    <div class="seg" id="modeSeg"><button data-mode="pomo" class="on">Pomodoro</button><button data-mode="timer">Timer</button></div>
+    <div class="seg" id="modeSeg"><button data-mode="pomo" class="on">Pomodoro</button><button data-mode="timer">Timer</button><button data-mode="watch">Stopwatch</button></div>
     <div class="clock" hidden><svg viewBox="0 0 120 120" class="ring"><circle cx="60" cy="60" r="54" class="trk"/><circle cx="60" cy="60" r="54" id="ringArc" class="arc"/></svg>
       <div class="ct"><div id="phaseLbl">Ready to focus</div><div id="bigTime">25:00</div><div id="roundLbl">Round 1 of 4</div></div></div>
     <div class="row btns" hidden><button id="fReset" class="ghost">Reset</button><button id="fStart" class="primary">Start focus</button><button id="fSkip" class="ghost">Skip</button></div>
@@ -1744,7 +1757,8 @@ const Clock = (() => {
     let yaw = 0, pitch = 0.08, dragging = false, lx = 0, ly = 0, moved = 0;
     let text = '25:00', mode = 'idle', lay = layout(text), pts = new Float32Array(0), np = 0, TT = new Float32Array(0), nT = 0;
     let tr = null, piles = new Map(), parts = [], sceneId = 'study', fx = FX.study, S = {}, t = 0, breathT0 = 0, inhale = true, dripT = 0;
-    let hit = { x0: 0, y0: 0, x1: -1, y1: -1 }, U = 40, morph = null, ptsOwner = [];
+    let hit = { x0: 0, y0: 0, x1: -1, y1: -1 }, U = 40, morph = null, ptsOwner = [], gold = false, cheerT = -9;
+    const GOLD = [245, 212, 138];
 
     function resize(w, h, d) {
       CW = w; CH = h;
@@ -1890,9 +1904,21 @@ const Clock = (() => {
         if ((prev === 'focus' && m === 'break') || (prev === 'break' && m === 'focus')) startTr(prev, m, txt);
         if (m === 'break') breathT0 = t;
       }
+      if (!!info.gold !== gold) {
+        gold = !!info.gold;
+        if (gold && !tr) { // every block hops in a wave from left to right, with a flash
+          cheerT = t;
+          morph = { cheer: true, t0: t, dur: 1.1, keep: new Set(), moves: lay.cells.map((c) => ({ a: c, b: c, d: c.n * 0.35, spin: Math.random() < 0.5 ? -1 : 1 })), shrinks: [], grows: [] };
+        }
+      }
       if (txt !== text) {
         const old = lay; text = txt;
-        if (!tr) { build(); morph = startMorph(old, lay); dropPiles(); }
+        if (!tr) {
+          build(); dropPiles();
+          const cheering = morph && morph.cheer && (t - morph.t0) < morph.dur;
+          if (cheering) morph.moves = lay.cells.map((c) => ({ a: c, b: c, d: c.n * 0.35, spin: 1 })); // keep the jump going, with the new digits
+          else morph = startMorph(old, lay);
+        }
       }
       if (!dragging) {
         const k = 1 - Math.exp(-dt / 2.2);
@@ -1937,7 +1963,8 @@ const Clock = (() => {
       const sw = fx.sweep ? fx.sweep(t, S) : null;
       let fl = fx.flash ? fx.flash(t, S) : 0;
       if (tr && tr.X.flash && tr.kind !== 'exit') { const ip = tr.kind === 'enter' ? (t - tr.t0) / tr.dur : ((t - tr.t0) / tr.dur - 0.42) / 0.58; if (ip > 0 && ip < 0.16) fl = Math.max(fl, (1 - ip / 0.16) * (0.6 + 0.4 * sin(ip * 120))); }
-      const dim = (fx.dim || 0.8) * (paused ? 0.7 : 1), cool = fx.cool || [1, 1, 1];
+      if (t - cheerT < 0.7) fl = Math.max(fl, 0.55 * (1 - (t - cheerT) / 0.7));
+      const dim = (gold ? Math.max(0.9, fx.dim || 0.8) : fx.dim || 0.8) * (paused ? 0.7 : 1), cool = gold ? [1, 1, 1] : fx.cool || [1, 1, 1];
 
       const shade = (x, y, z, nx, ny, nz, tint, br, colon) => {
         const vx = nx * cyw + nz * syw, vz1 = -nx * syw + nz * cyw, vy = ny * cp - vz1 * sp, vz = ny * sp + vz1 * cp;
@@ -1971,7 +1998,7 @@ const Clock = (() => {
 
       // the clock
       if (!tr && morph) {
-        const tint = mode === 'break' ? breakTint() : WHITE, q = (t - morph.t0) / morph.dur, Z = [0, 0, 0];
+        const tint = mode === 'break' ? breakTint() : gold ? GOLD : WHITE, q = (t - morph.t0) / morph.dur, Z = [0, 0, 0];
         if (q >= 1) morph = null;
         else {
           const keep = morph.keep;
@@ -1985,7 +2012,7 @@ const Clock = (() => {
         }
       }
       if (!tr && !morph) {
-        const tint = mode === 'break' ? breakTint() : WHITE;
+        const tint = mode === 'break' ? breakTint() : gold ? GOLD : WHITE;
         for (let i = 0; i < np; i++) { const o = i * 7; shade(pts[o], pts[o + 1], pts[o + 2], pts[o + 3], pts[o + 4], pts[o + 5], tint, 1, pts[o + 6] > 0); }
       } else if (tr) {
         const X = tr.X, P = cl((t - tr.t0) / tr.dur), op = tr.kind === 'exit' ? P : P / 0.55, ip = tr.kind === 'enter' ? P : (P - 0.42) / 0.58;
@@ -3810,7 +3837,7 @@ const Ascii = (() => {
   function clockInfo() {
     const F = window.SL && window.SL.focus, st = F ? F.state() : { phase: 'idle', running: false };
     const brk = st.phase === 'short' || st.phase === 'long';
-    return { text: F ? F.text() : '25:00', mode: st.phase === 'idle' ? 'idle' : brk ? 'break' : 'focus', paused: st.phase !== 'idle' && !st.running };
+    return { text: F ? F.text() : '25:00', mode: st.phase === 'idle' ? 'idle' : brk ? 'break' : 'focus', paused: st.phase !== 'idle' && !st.running, gold: !!(F && F.pastBest()) };
   }
   function showClock() {
     if (center === 'clock') return;
@@ -3890,6 +3917,7 @@ const Ascii = (() => {
     clock.draw(dt, T, clockInfo());
     let lbl;
     if (clock.swapping()) lbl = brk ? 'round done · nice work' : 'back to focus';
+    else if (st.mode === 'watch') lbl = st.phase === 'idle' ? 'stopwatch ready · click the clock to start' : (st.running ? '' : 'paused · ') + F.watchLabel();
     else if (st.phase === 'idle') lbl = st.mode === 'pomo' ? 'ready to focus · click the clock to start' : 'timer ready · click the clock to start';
     else if (!st.running) lbl = brk ? 'break paused' : 'paused';
     else if (brk) lbl = (st.phase === 'long' ? 'long break' : 'break') + ' · ' + (clock.breathIn() ? 'breathe in' : 'breathe out');
@@ -4142,7 +4170,26 @@ const Focus = (() => {
   let round = 0;               // focus rounds finished in this set
   let phaseFocusMs = 0, phaseStart = 0, lastTick = Date.now(), pausedMusicForBreak = false;
 
-  const phaseLen = (ph) => (ph === 'focus' ? (mode === 'pomo' ? cfg.focus : cfg.count) : ph === 'short' ? cfg.short : cfg.long) * 60000;
+  // mode: 'pomo' (rounds and breaks), 'timer' (one countdown) or 'watch' (a stopwatch counting up; while it runs,
+  // `left` is the time so far and `endAt` is when it started, minus any paused time)
+  const phaseLen = (ph) => (ph === 'focus' ? (mode === 'pomo' ? cfg.focus : mode === 'watch' ? 0 : cfg.count) : ph === 'short' ? cfg.short : cfg.long) * 60000;
+  const fmtUp = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? `${h}:${pad(m)}:${pad(x)}` : `${pad(m)}:${pad(x)}`; };
+  // the ghost: your longest focus session so far and your usual one (the last 30), in minutes
+  function ghost() {
+    const ss = stats.sessions.filter((x) => x.m >= 1);
+    const best = ss.length ? Math.max(...ss.map((x) => x.m)) : 0;
+    const recent = ss.slice(-30), avg = recent.length >= 3 ? recent.reduce((a, x) => a + x.m, 0) / recent.length : 0;
+    return { best, avg };
+  }
+  let ghostNow = ghost(), newBestRung = false;
+  const mins = (m) => { m = Math.max(1, Math.ceil(m)); return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : ''); };
+  function watchLabel() {
+    const el = left / 60000, { best, avg } = ghostNow;
+    if (!best) return 'your first stopwatch session · it becomes your best to beat';
+    if (el > best) return 'new personal best · +' + mins(el - best);
+    if (avg && el < avg) return mins(avg - el) + ' to your usual · ' + mins(best - el) + ' to your best';
+    return mins(best - el) + ' to beat your best (' + mins(Math.round(best) || 1) + ')';
+  }
   const fmt = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? `${h}:${pad(m)}:${pad(x)}` : `${pad(m)}:${pad(x)}`; };
   function dur(sec) {
     const m = Math.round(sec / 60);
@@ -4156,6 +4203,7 @@ const Focus = (() => {
 
   function begin(ph) {
     phase = ph; total = left = phaseLen(ph); endAt = Date.now() + left; running = true;
+    if (mode === 'watch') { total = 1; ghostNow = ghost(); newBestRung = false; }
     phaseFocusMs = 0; phaseStart = Date.now(); lastTick = Date.now();
     if (ph === 'focus') {
       Engine.duck(false); breakAmb(false);
@@ -4177,6 +4225,9 @@ const Focus = (() => {
   function finish(skipped) {
     if (phase === 'focus') {
       recordFocus(!skipped);
+      if (mode === 'watch') { // Finish: the session is saved and the stopwatch goes back to zero
+        phase = 'idle'; running = false; left = 0; total = 1; ghostNow = ghost(); Engine.chime('rest'); render(); return;
+      }
       if (mode === 'timer') {
         phase = 'idle'; running = false; left = total = phaseLen('focus');
         if (!skipped) { Engine.pause(8); setTimeout(window.SL.setPlayIcon, 100); Engine.chime('rest'); notify('Time is up', 'Nice work. Your focus session is done.'); }
@@ -4197,8 +4248,8 @@ const Focus = (() => {
   function startPause() {
     if (window.SL.center() !== 'clock') window.SL.showClock();
     if (phase === 'idle') { begin('focus'); return; }
-    if (running) { left = Math.max(0, endAt - Date.now()); running = false; save(true); }
-    else { endAt = Date.now() + left; running = true; lastTick = Date.now(); if (phase === 'focus' && !Engine.isPlaying()) window.SL.start(); }
+    if (running) { left = mode === 'watch' ? Date.now() - endAt : Math.max(0, endAt - Date.now()); running = false; save(true); }
+    else { endAt = mode === 'watch' ? Date.now() - left : Date.now() + left; running = true; lastTick = Date.now(); if (phase === 'focus' && !Engine.isPlaying()) window.SL.start(); }
     render();
   }
   function reset() {
@@ -4215,8 +4266,12 @@ const Focus = (() => {
     const d = day(today());
     if (running && phase === 'focus') { d.f += dt / 1000; phaseFocusMs += dt; dirty = true; }
     if (Engine.isPlaying()) { d.l += dt / 1000; dirty = true; }
-    if (running && now >= endAt) finish(false);
-    else if (running) left = endAt - now;
+    if (running && mode !== 'watch' && now >= endAt) finish(false);
+    else if (running) left = mode === 'watch' ? now - endAt : endAt - now;
+    // the stopwatch passing your best: a rising chime (the clock turns gold and jumps)
+    if (running && mode === 'watch' && phase === 'focus' && ghostNow.best && !newBestRung && left / 60000 > ghostNow.best) {
+      newBestRung = true; Engine.chime('focus'); notify('New personal best', 'Your longest focus session yet. Keep going.');
+    }
     // the music comes back a few seconds before the next focus round starts, so it is already there
     if (running && (phase === 'short' || phase === 'long') && cfg.auto && left < 8000) breakAmb(false);
     save(false);
@@ -4250,6 +4305,23 @@ const Focus = (() => {
   // the controls under the big clock: a strip of the rounds and breaks in this set, and start / skip / reset
   let stripKey = '';
   function renderClockUi() {
+    const watch = mode === 'watch';
+    $('cStrip').hidden = watch; $('cGhost').hidden = !watch;
+    $('cSkip').textContent = watch ? 'Finish' : 'Skip';
+    if (watch) {
+      const el = left / 60000, { best, avg } = ghostNow, max = Math.max(30, best * 1.2, el * 1.08), pc = (v) => Math.min(100, (v / max) * 100) + '%';
+      const g = $('cGhost'), past = !!best && el > best;
+      g.classList.toggle('gold', past);
+      g.querySelector('.gf').style.width = pc(el); g.querySelector('.gy').style.left = pc(el);
+      const ga = g.querySelector('.ga'), gb = g.querySelector('.gb'), la = g.querySelector('.la'), lb = g.querySelector('.lb');
+      ga.hidden = la.hidden = !avg || Math.abs(avg - best) < max * 0.06; gb.hidden = lb.hidden = !best || past;
+      ga.style.left = la.style.left = pc(avg); gb.style.left = lb.style.left = pc(best);
+      lb.textContent = 'best ' + (best ? mins(Math.round(best) || 1) : ''); la.textContent = 'usual ' + (avg ? mins(Math.round(avg) || 1) : '');
+      $('cStart').textContent = phase === 'idle' ? 'Start stopwatch' : running ? 'Pause' : 'Resume';
+      $('cSkip').style.display = phase === 'idle' ? 'none' : '';
+      $('cReset').style.display = 'none';
+      return;
+    }
     const segs = [];
     if (mode === 'pomo') for (let i = 0; i < cfg.every; i++) { segs.push('f'); segs.push(i === cfg.every - 1 ? 'l' : 's'); }
     else segs.push('f');
@@ -4359,7 +4431,7 @@ const Focus = (() => {
   $('fSkip').onclick = () => finish(true);
   $('cStart').onclick = startPause;
   $('cReset').onclick = reset;
-  $('cSkip').onclick = () => finish(true);
+  $('cSkip').onclick = () => finish(mode !== 'watch'); // Finish on the stopwatch saves a completed session
   document.querySelectorAll('#modeSeg button').forEach((b) => (b.onclick = () => {
     if (b.dataset.mode === mode) return;
     if (phase === 'focus') recordFocus(false);
@@ -4391,7 +4463,12 @@ const Focus = (() => {
 
   bindSettings();
   left = total = phaseLen('focus');
-  window.SL.focus = { state: () => ({ phase, running, round, mode, every: cfg.every }), text: () => fmt(left), startPause };
+  window.SL.focus = {
+    state: () => ({ phase, running, round, mode, every: cfg.every }),
+    text: () => (mode === 'watch' ? fmtUp(left) : fmt(left)),
+    pastBest: () => mode === 'watch' && phase === 'focus' && !!ghostNow.best && left / 60000 > ghostNow.best,
+    watchLabel, startPause,
+  };
   render();
   return { toggle, startPause, _debug: { get stats() { return stats; }, finish, state: () => ({ phase, running, round, left, mode }) } };
 })();

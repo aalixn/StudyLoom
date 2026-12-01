@@ -26,7 +26,10 @@ The focus timer is now the centre of the app.
 **A 3D clock in the middle**
 - The countdown is a big 3D clock made of soft white blocks, drawn in text characters like the guitar. It sways and floats slowly; drag it to turn it, click it to start or pause.
 - Under it: a strip showing the rounds and breaks in this set, what's happening now, and Start / Skip / Reset.
-- **G** switches the middle between the clock and the guitar.
+- The app opens on the guitar; **Focus** (or T) brings the clock in, collecting it out of the scene. **G** switches between the clock and the guitar.
+- The blocks shift, hop and regrow into each new number as the time changes.
+- **Stopwatch mode** counts up and races your best: a bar under the clock shows your usual and your longest session; pass your best and the clock turns gold and jumps. **Finish** saves the session.
+- **Stats** (and timer settings) have their own button in the bar; the keyboard shortcuts are folded behind **Hotkeys** (or ?).
 
 **Each scene plays with the clock**
 - Snow (Snowy peaks), sand (Desert dusk), leaves (Forest grove) and petals (Zen garden) settle on top of the digits.
