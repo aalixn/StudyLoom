@@ -52,7 +52,12 @@
       "category": "public.app-category.music",
       "identity": null
     },
-    "artifactName": "${productName}-${version}-${arch}.${ext}"
+    "artifactName": "${productName}-${version}-${arch}.${ext}",
+    "electronLanguages": [
+      "en",
+      "en-US",
+      "en-GB"
+    ]
   },
   "devDependencies": {
     "electron": "^33.0.0",

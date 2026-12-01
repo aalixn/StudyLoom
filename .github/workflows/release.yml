@@ -39,7 +39,7 @@ jobs:
             stage="stage-$arch"; mkdir "$stage"
             cp -R "dist/$dir/Studyloom.app" "$stage/"
             ln -s /Applications "$stage/Applications"
-            hdiutil create -volname "Studyloom" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "dist/Studyloom-$ver-$arch.dmg"
+            hdiutil create -volname "Studyloom" -srcfolder "$stage" -fs HFS+ -format ULMO -ov "dist/Studyloom-$ver-$arch.dmg"
           done
       - uses: actions/upload-artifact@v4
         with:
