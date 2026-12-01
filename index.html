@@ -1701,15 +1701,15 @@ const Clock = (() => {
   };
 
   function layout(txt) {
-    const raw = [], on = new Map(); let gx = 0;
+    const raw = [], on = new Map(); let gx = 0, gi = 0;
     for (const ch of txt) {
       const g = GL[ch]; if (!g) continue;
       const w = g[0].length;
-      for (let r = 0; r < 5; r++) for (let i = 0; i < w; i++) if (g[r][i] !== ' ') raw.push([gx + i, r, ch === ':' ? 1 : 0]);
-      gx += w + 1;
+      for (let r = 0; r < 5; r++) for (let i = 0; i < w; i++) if (g[r][i] !== ' ') raw.push([gx + i, r, ch === ':' ? 1 : 0, gi]);
+      gx += w + 1; gi++;
     }
     const cx = (gx - 1) / 2, width = Math.max(1, gx - 1);
-    const cells = raw.map(([c, r, col]) => { on.set(c + ',' + r, col); return { x: c - cx + 0.5, y: CY - r - 0.5, col, c, r, n: width > 1 ? c / (width - 1) : 0.5 }; });
+    const cells = raw.map(([c, r, col, g]) => { on.set(c + ',' + r, col); return { x: c - cx + 0.5, y: CY - r - 0.5, col, c, r, g, k: c + ',' + r, n: width > 1 ? c / (width - 1) : 0.5 }; });
     const bottoms = cells.filter((q) => !on.has(q.c + ',' + (q.r + 1)));
     return { cells, on, cx, width, bottoms };
   }
@@ -1721,7 +1721,7 @@ const Clock = (() => {
     let yaw = 0, pitch = 0.08, dragging = false, lx = 0, ly = 0, moved = 0;
     let text = '25:00', mode = 'idle', lay = layout(text), pts = new Float32Array(0), np = 0, TT = new Float32Array(0), nT = 0;
     let tr = null, piles = new Map(), parts = [], sceneId = 'study', fx = FX.study, S = {}, t = 0, breathT0 = 0, inhale = true, dripT = 0;
-    let hit = { x0: 0, y0: 0, x1: -1, y1: -1 }, U = 40;
+    let hit = { x0: 0, y0: 0, x1: -1, y1: -1 }, U = 40, morph = null, ptsOwner = [];
 
     function resize(w, h, d) {
       CW = w; CH = h;
@@ -1743,9 +1743,9 @@ const Clock = (() => {
     function build() {
       lay = layout(text);
       const on = lay.on, has = (c, r) => on.has(c + ',' + r);
-      const s = 1 / (ns - 1), nd = Math.max(3, Math.ceil(D * ns)), sz = D / (nd - 1), a = [];
+      const s = 1 / (ns - 1), nd = Math.max(3, Math.ceil(D * ns)), sz = D / (nd - 1), a = [], own = [];
       for (const q of lay.cells) {
-        const x0 = q.x - 0.5, y0 = q.y + 0.5, col = q.col;
+        const x0 = q.x - 0.5, y0 = q.y + 0.5, col = q.col, n0 = a.length;
         for (let i = 0; i < ns; i++) for (let j = 0; j < ns; j++) {
           const u = i * s, v = j * s;
           a.push(x0 + u, y0 - v, -HZ, 0, 0, -1, col, x0 + u, y0 - v, HZ, 0, 0, 1, col);
@@ -1757,12 +1757,13 @@ const Clock = (() => {
           if (!has(q.c, q.r - 1)) a.push(x0 + u, y0, z, 0, 1, 0, col);
           if (!has(q.c, q.r + 1)) a.push(x0 + u, y0 - 1, z, 0, -1, 0, col);
         }
+        for (let i = n0; i < a.length; i += 7) own.push(q.k);
       }
-      pts = new Float32Array(a); np = a.length / 7;
+      pts = new Float32Array(a); np = a.length / 7; ptsOwner = own;
     }
     // one whole cube, centred on the origin, for the transitions (the cubes come apart, so every face shows)
     function buildT() {
-      const n = Math.max(4, Math.round(ns * 0.75)), s = 1 / (n - 1), a = [];
+      const n = ns + 1, s = 1 / (n - 1), a = [];
       for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
         const u = i * s - 0.5, v = j * s - 0.5, w = v * 2 * HZ;
         a.push(u, v, -HZ, 0, 0, -1, u, v, HZ, 0, 0, 1, -0.5, u, w, -1, 0, 0, 0.5, u, w, 1, 0, 0, u, 0.5, w, 0, 1, 0, u, -0.5, w, 0, -1, 0);
@@ -1777,6 +1778,46 @@ const Clock = (() => {
     }
     const breakTint = () => mix(WHITE, (TX[sceneId] || TX.study).ac, 0.45);
     const edge = (x, y) => sm(23, 16, Math.abs(x)) * sm(11.5, 8.5, Math.abs(y));
+
+    // When the time changes, the blocks of each digit rearrange themselves into the next one: blocks the two
+    // digits share stay put, the rest slide (with a small hop toward you) to the nearest new spot, and any left
+    // over shrink away or grow in.
+    function startMorph(A, B) {
+      if (A.width !== B.width) return null;
+      const inB = new Set(B.cells.map((c) => c.k)), inA = new Set(A.cells.map((c) => c.k));
+      const stays = B.cells.filter((c) => inA.has(c.k));
+      const moves = [], shrinks = [], grows = [];
+      const glyphs = new Set([...A.cells, ...B.cells].map((c) => c.g));
+      for (const gi of glyphs) {
+        const from = A.cells.filter((c) => c.g === gi && !inB.has(c.k)), to = B.cells.filter((c) => c.g === gi && !inA.has(c.k));
+        const free = to.slice();
+        for (const a of from) {
+          let best = -1, bd = 1e9;
+          free.forEach((b, i) => { const d = (a.c - b.c) ** 2 + 1.2 * (a.r - b.r) ** 2; if (d < bd) { bd = d; best = i; } });
+          if (best >= 0) moves.push({ a, b: free.splice(best, 1)[0], d: rr(0, 0.22), spin: Math.random() < 0.5 ? -1 : 1 });
+          else shrinks.push({ a, d: rr(0, 0.15) });
+        }
+        for (const b of free) grows.push({ b, d: rr(0.15, 0.3) });
+      }
+      if (!moves.length && !shrinks.length && !grows.length) return null;
+      return { t0: t, dur: 0.6, keep: new Set(stays.map((c) => c.k)), moves, shrinks, grows };
+    }
+    // snow and sand lying on a block that has gone (or is now covered) falls off
+    function dropPiles() {
+      for (const [k, arr] of piles) {
+        const [c, r] = k.split(',').map(Number);
+        if (lay.on.has(k) && !lay.on.has(c + ',' + (r - 1))) continue;
+        arr.forEach((h, si) => {
+          if (!fx.fall) return;
+          for (let n = 0; n < Math.round(h / 0.06); n++) {
+            const p = spawn({ kind: 'fall', P: fx.fall }, false);
+            p.x = c - lay.cx + si * 0.2 + rr(0, 0.2); p.y = CY - r + rr(0, h); p.z = rr(-HZ, HZ); p.vy = rr(0.03, 0.06); p.tmp = true;
+            parts.push(p);
+          }
+        });
+        piles.delete(k);
+      }
+    }
 
     function setScene(id) {
       sceneId = FX[id] ? id : 'study'; fx = FX[sceneId]; S = {}; piles.clear(); parts = [];
@@ -1809,6 +1850,7 @@ const Clock = (() => {
       kind = kind || 'swap';
       const prep = (cells) => cells.map((c) => ({ ...c, rnd: R5(), ps: [0, 1, 2, 3].map(() => ({ r: R5(), j: [rr(-0.35, 0.35), rr(-0.35, 0.35), rr(-0.35, 0.35)], ch: pick(X.ch).charCodeAt(0) })) }));
       const dur = (X.dur || 3.6) * (kind === 'swap' ? 1 : 0.62);
+      morph = null;
       tr = { from: kind === 'enter' ? [] : prep(lay.cells), to: kind === 'exit' ? [] : prep(layout(txt).cells), t0: t, dur, fm: a, tm: b, X, kind, onDone, pending: true };
       piles.clear();
       for (const p of parts) if (p.kind === 'drip' || p.kind === 'spl' || p.tmp) p.dead = true;
@@ -1825,7 +1867,10 @@ const Clock = (() => {
         if ((prev === 'focus' && m === 'break') || (prev === 'break' && m === 'focus')) startTr(prev, m, txt);
         if (m === 'break') breathT0 = t;
       }
-      if (txt !== text) { text = txt; if (!tr) build(); }
+      if (txt !== text) {
+        const old = lay; text = txt;
+        if (!tr) { build(); morph = startMorph(old, lay); dropPiles(); }
+      }
       if (!dragging) {
         const k = 1 - Math.exp(-dt / 2.2);
         yaw += (0.2 * sin(t * 0.22) - yaw) * k;
@@ -1902,10 +1947,24 @@ const Clock = (() => {
       };
 
       // the clock
-      if (!tr) {
+      if (!tr && morph) {
+        const tint = mode === 'break' ? breakTint() : WHITE, q = (t - morph.t0) / morph.dur, Z = [0, 0, 0];
+        if (q >= 1) morph = null;
+        else {
+          const keep = morph.keep;
+          for (let i = 0; i < np; i++) { if (!keep.has(ptsOwner[i])) continue; const o = i * 7; shade(pts[o], pts[o + 1], pts[o + 2], pts[o + 3], pts[o + 4], pts[o + 5], tint, 1, pts[o + 6] > 0); }
+          for (const m of morph.moves) {
+            const e = ease(cl((q - m.d) / 0.7)), u = 1 - e, hop = sin(PI * e);
+            cube(m.b, [(m.a.x - m.b.x) * u, (m.a.y - m.b.y) * u + hop * 0.25, -hop * 0.7], m.spin * hop * 0.9, 1 - 0.12 * hop, 1, tint);
+          }
+          for (const m of morph.shrinks) { const e = ease(cl((q - m.d) / 0.6)); cube(m.a, [0, 0, -0.5 * e], e * 1.5, 1 - e, 1, tint); }
+          for (const m of morph.grows) { const e = ease(cl((q - m.d) / 0.7)); cube(m.b, [0, 0, -0.5 * (1 - e)], (1 - e) * -1.5, e, 1, tint); }
+        }
+      }
+      if (!tr && !morph) {
         const tint = mode === 'break' ? breakTint() : WHITE;
         for (let i = 0; i < np; i++) { const o = i * 7; shade(pts[o], pts[o + 1], pts[o + 2], pts[o + 3], pts[o + 4], pts[o + 5], tint, 1, pts[o + 6] > 0); }
-      } else {
+      } else if (tr) {
         const X = tr.X, P = cl((t - tr.t0) / tr.dur), op = tr.kind === 'exit' ? P : P / 0.55, ip = tr.kind === 'enter' ? P : (P - 0.42) / 0.58;
         const tf = tr.fm === 'break' ? breakTint() : WHITE, tt2 = tr.tm === 'break' ? breakTint() : WHITE;
         const inF = X.in || ((q, r, c) => X.out(1 - q, r, c));
@@ -1933,7 +1992,7 @@ const Clock = (() => {
       if (dr1 >= dr0) hit = { x0: (dc0 - 1) * cw, y0: (dr0 - 1) * line, x1: (dc1 + 2) * cw, y1: (dr1 + 2) * line };
 
       // snow, sand, leaves and petals lying on top of the digits
-      if (!tr && piles.size) {
+      if (!tr && !morph && piles.size) {
         const s = 1 / ns, pc = fx.fall ? fx.fall.pile : WHITE;
         const up = cl(cp * KEY[1] + sp * KEY[2]), front = cl(-syw * KEY[0] + cyw * sp * KEY[1] - cyw * cp * KEY[2]);
         const cu = mix([0, 0, 0], pc, 0.7 + 0.3 * up), cf = mix([0, 0, 0], pc, 0.55 + 0.35 * front);
