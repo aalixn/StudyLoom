@@ -1610,7 +1610,7 @@ const Clock = (() => {
     '6': ['###', '#  ', '###', '# #', '###'], '7': ['###', '  #', ' # ', ' # ', ' # '], '8': ['###', '# #', '###', '# #', '###'],
     '9': ['###', '# #', '###', '  #', '###'], ':': [' ', '#', ' ', '#', ' '],
   };
-  const TAU = Math.PI * 2, PI = Math.PI, K2 = 40, D = 1.2, HZ = D / 2, CY = 2.5, BLOCK = 0x2588;
+  const TAU = Math.PI * 2, PI = Math.PI, K2 = 40, D = 0.75, HZ = D / 2, CY = 2.5, BLOCK = 0x2588;
   const cl = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
   const sm = (a, b, x) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); };
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -1870,7 +1870,9 @@ const Clock = (() => {
         const vx = nx * cyw + nz * syw, vz1 = -nx * syw + nz * cyw, vy = ny * cp - vz1 * sp, vz = ny * sp + vz1 * cp;
         if (vz > 0.15) return;
         const key = cl(vx * KEY[0] + vy * KEY[1] + vz * KEY[2]);
-        let b = (0.36 + 0.64 * key) * dim * br; if (colon) b *= colonB;
+        // the faces of the digits stay bright whichever way it turns; the sides stay dark, so the numbers read
+        const face = nz < -0.5 || nz > 0.5;
+        let b = (face ? 0.86 + 0.14 * key : 0.14 + 0.22 * key) * dim * br; if (colon) b *= colonB;
         let r = tint[0] * b * cool[0], gg = tint[1] * b * cool[1], bl = tint[2] * b * cool[2];
         for (let k = 0; k < lights.length; k++) {
           const Lt = lights[k], dx = Lt.x - x, dy = Lt.y - y, dz = Lt.z - z, d2 = dx * dx + dy * dy + dz * dz;
@@ -2057,17 +2059,19 @@ const Clock = (() => {
     }
 
     function hitTest(x, y) { return x >= hit.x0 && x <= hit.x1 && y >= hit.y0 && y <= hit.y1; }
-    function grab(x, y) { dragging = true; lx = x; ly = y; moved = 0; }
+    let yawRaw = 0, pitchRaw = 0;
+    function grab(x, y) { dragging = true; lx = x; ly = y; moved = 0; yawRaw = 0.8 * Math.atanh(cl(yaw / 0.8, -0.99, 0.99)); pitchRaw = 0.5 * Math.atanh(cl(pitch / 0.5, -0.99, 0.99)); }
     function dragTo(x, y) {
       if (!dragging) return;
       const dx = x - lx, dy = y - ly; moved += Math.abs(dx) + Math.abs(dy);
-      yaw += (dx / unitPx) * 0.35; pitch = cl(pitch + (dy / unitPx) * 0.35, -1.1, 1.1);
+      // it turns with a soft limit (about 45 degrees each way) so the numbers always stay readable
+      yawRaw += (dx / unitPx) * 0.25; yaw = 0.8 * Math.tanh(yawRaw / 0.8);
+      pitchRaw += (dy / unitPx) * 0.25; pitch = 0.5 * Math.tanh(pitchRaw / 0.5);
       lx = x; ly = y;
     }
     function release() {
       if (!dragging) return { click: false };
       dragging = false;
-      yaw = Math.atan2(sin(yaw), cos(yaw)); // unwind whole turns, so it eases back the short way
       return { click: moved < 6 };
     }
     return {
