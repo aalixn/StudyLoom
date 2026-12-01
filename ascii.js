@@ -44,7 +44,7 @@ const Ascii = (() => {
     train:      { hue: 26,  sat: 46, lit: 0.66, layers: [['sun', { x: 0.7, y: 0.5, r: 0.09 }], ['ridge', { kind: 'hills', y: 0.52, amp: 0.1, speed: 6, shade: 0.12 }], ['ridge', { kind: 'hills', y: 0.68, amp: 0.08, speed: 16, shade: 0.2 }], ['blurtrees', {}], ['poles', { speed: 40 }], ['birds', {}]] },
     tide:       { hue: 218, sat: 40, lit: 0.46, layers: [['sky', { stars: 0.9, hor: 0.45, moon: [0.7, 0.18, 0.07] }], ['waves', { y: 0.45, glint: 0.7, rough: true, speed: 0.75 }], ['shore', {}], ['meteor', { every: [5, 6], maxY: 0.42 }]] },
     grove:      { hue: 118, sat: 32, lit: 0.6,  layers: [['sky', { stars: 0, hor: 0.5, glow: 0.35 }], ['shafts', { slant: 0.2 }], ['pines', { y: 0.64, auto: 8, h: [0.2, 0.3], fill: 0.1, t: 1, sway: 0.3 }], ['mist', { y: 0.62 }], ['pines', { y: 0.92, list: [[0.05, 0.74], [0.15, 0.56], [0.85, 0.6], [0.95, 0.78]], fill: 0.16, t: 2, sway: 1 }], ['grass', { y: 0.92 }], ['gpond', { x: 0.5, y: 0.8, rx: 0.31, ry: 0.15 }], ['pines', { y: 1.08, list: [[0.27, 0.3], [0.73, 0.32], [0.01, 0.5], [0.99, 0.46]], fill: 0.16, t: 2, sway: 0.8 }], ['fireflies', { n: 26, x: [0.22, 0.78], y: [0.3, 0.8] }]] },
-    peaks:      { hue: 204, sat: 20, lit: 0.8,  layers: [['haze', {}], ['ridge', { kind: 'massif', y: 0.74, amp: 0.62, speed: 0, shade: 0.12, snow: true, plumes: true }], ['ridge', { kind: 'peaks', y: 0.9, amp: 0.09, speed: 0, shade: 0.2, snow: true }], ['mist', { y: 0.68, amt: 0.35 }], ['blizzard', {}]] },
+    peaks:      { hue: 204, sat: 20, lit: 0.8,  layers: [['haze', {}], ['sky', { stars: 0.8, hor: 0.6, glow: 0.1, moon: [0.14, 0.13, 0.05] }], ['fall', { kind: 'snow', n: 0.5, wind: 0.3 }], ['mtn', { y: 0.6, amp: 0.3, f: 7, dim: 0.36, snow: 0.3, sway: 0.5, rough: 0.04 }], ['mtn', { y: 0.7, amp: 0.36, f: 4.2, dim: 0.6, snow: 0.36, sway: 1.3, shade: 0.1 }], ['mist', { y: 0.68, amt: 0.3 }], ['mtn', { y: 0.88, amp: 0.72, dim: 1, snow: 0.36, sway: 3, shade: 0.12, gullies: true, plumes: true, list: [[0.5, 0.3, 1, 1.15], [0.26, 0.19, 0.6, 1.25], [0.76, 0.21, 0.68, 1.2], [0.07, 0.14, 0.4, 1.3], [0.94, 0.14, 0.44, 1.3]] }], ['mist', { y: 0.84, amt: 0.32 }], ['mtn', { y: 1.02, amp: 0.22, f: 2.4, dim: 0.8, snow: 0.72, sway: 6, shade: 0.05 }], ['blizzard', { n: 0.65 }], ['fall', { kind: 'snow', n: 0.7, wind: 0.6 }]] },
     orbit:      { hue: 252, sat: 38, lit: 0.36, layers: [['nebula', {}], ['sky', { stars: 1.1, hor: 2, drift: 0.15, calm: true }]] },
     city:       { hue: 214, sat: 42, lit: 0.5,  layers: [['sky', { stars: 0.3, hor: 0.6 }], ['airliner', { period: 60, size: 0.16, y: 0.3, fade: 0.7 }], ['skyline', { far: true, y: 0.45, dim: 0.55 }], ['skyline', { far: false, y: 0.6, dim: 1 }], ['towers', { list: [[0.21, 0.075, 0.12, 1], [0.8, 0.065, 0.2, 2]] }], ['traffic', { y: 0.76 }]] },
     dunes:      { hue: 30,  sat: 46, lit: 0.55, layers: [['sky', { stars: 0.3, hor: 0.55, glow: 0.4 }], ['sun', { x: 0.78, y: 0.5, r: 0.1 }], ['ridge', { kind: 'dunes', y: 0.58, amp: 0.08, speed: 0, shade: 0.16, caravan: true }], ['shimmer', { y: 0.52 }], ['ridge', { kind: 'dunes', y: 0.8, amp: 0.06, speed: 0.4, shade: 0.24 }], ['sand', {}]] },
@@ -172,6 +172,65 @@ const Ascii = (() => {
           const span = cols + 40, x = ((this.cv || 0) - j * step) % span; const c0 = (x < 0 ? x + span : x) - 20;
           const y = Math.floor(this.top(c0 + 5, M.G));
           stamp(O, c0, y - 3, CAMEL[(Math.floor((this.cv || 0) * 1.6) + j) & 1], j === 0 ? 3 : 2);
+        }
+      }
+    },
+  });
+
+  // a mountain range with depth: dim = how far away it is (fades into the haze), snow above a snowline,
+  // faces lit from the upper left, a crisp outline, and a slow sideways sway (bigger for nearer ranges) for parallax.
+  // list = fixed peaks [x, half-width, height, sharpness]; otherwise f = how many peaks across the screen.
+  L.mtn = (o) => ({
+    init() { this.seed = o.seed ?? rr(0, 100); this.t = rr(0, 60); this.off = 0; },
+    tick(dt, M) { this.t += dt; this.off = Math.sin(this.t * 0.035) * (o.sway || 0) * (M.G.cols / 120); },
+    h(X) {
+      let hh = 0;
+      if (o.list) for (const [x0, w, h, p] of o.list) hh = Math.max(hh, h * Math.pow(Math.max(0, 1 - Math.abs(X - x0) / w), p || 1.3));
+      else {
+        const n = 1 - Math.abs(2 * noise(X * o.f + this.seed, 1.3) - 1), m = 1 - Math.abs(2 * noise(X * o.f * 2.3 + this.seed, 4.1) - 1);
+        hh = 0.12 + 0.7 * Math.pow(n, 1.8) + 0.22 * Math.pow(m, 2.5);
+      }
+      if (hh > 0.02) hh += (o.rough ?? 0.06) * (noise(X * 22 + this.seed, 2) - 0.5) + 0.03 * (noise(X * 60, 5 + this.seed) - 0.5);
+      return hh;
+    },
+    top(c, G) { return o.y * G.rows - o.amp * G.rows * this.h((c + this.off) / G.cols); },
+    paint(B, O, M) {
+      const G = M.G, { cols, rows } = G, dim = o.dim ?? 1, sh = o.shade ?? 0.12, tier = dim > 0.85 ? 3 : dim > 0.55 ? 2 : 1;
+      const tops = new Float32Array(cols + 2);
+      for (let c = -1; c <= cols; c++) tops[c + 1] = this.top(c, G);
+      const line = o.y * rows - o.amp * rows * (o.snow ?? 0.45);
+      for (let c = 0; c < cols; c++) {
+        const y = tops[c + 1], slope = (tops[c + 2] - tops[c]) * 0.5, lit = clamp(-slope * 0.9, -1, 1);
+        const sl = line + 4 * (noise(c * 0.15, this.seed) - 0.5);
+        for (let r = Math.max(0, Math.floor(y)); r < rows; r++) {
+          const i = r * cols + c, d = r - y;
+          let v = (sh + 0.08) * (0.75 + 0.5 * noise(c * 0.3 + this.seed, r * 0.4)) + 0.18 * Math.exp(-d / 3) + 0.06 * lit;
+          const streak = r < sl + rows * 0.06 && noise(c * 0.55 + this.seed, r * 0.07) > 0.58; // snow running down the gullies
+          if (o.snow !== 0 && (r < sl || streak)) v = Math.max(v, (streak && r >= sl ? 0.42 : 0.55) + 0.25 * lit + 0.08 * noise(c * 0.5, r * 0.5) - d * 0.003);
+          if (d < 1.2) v = Math.max(v, 0.5 + 0.25 * lit);
+          B[i] = v * dim + (1 - dim) * 0.14; // far ranges fade into the haze
+          O.clear(c, r);
+        }
+        // the outline: / up the left faces, \ down the right, ^ on summits
+        const yp = tops[c], yn = tops[c + 2], peak = y <= yp && y <= yn && (yp - y > 0.4 || yn - y > 0.4);
+        const ch = peak ? 94 : slope < -0.35 ? 47 : slope > 0.35 ? 92 : 95;
+        const r0 = Math.floor(y), r1 = Math.floor(Math.max(y, Math.min(yp, yn)));
+        for (let r = r0; r <= r1 && r < r0 + 4; r++) O.put(c, r, ch, tier);
+      }
+      if (o.list && o.gullies) for (const [x0, , h] of o.list) { // ridgelines running down from the summits
+        if (h < 0.35) continue;
+        const sc = Math.round(x0 * cols - this.off), sr = this.top(sc, G), n = h > 0.8 ? 5 : 3;
+        for (let k = 0; k < n; k++) {
+          const side = k % 2 ? 1 : -1, f = (k + 1) / (n + 1), len = rows * o.amp * h * (0.3 + 0.35 * f);
+          const ex = sc + side * len * (0.8 + 0.5 * f), ey = Math.min(rows - 1, sr + len * 0.85);
+          seg(O, G, sc + side * (k >> 1), sr + 1.5 + k * 0.6, ex, ey, ey < line ? 3 : 2);
+        }
+      }
+      if (o.plumes) { // snow blown off the summits, streaming downwind
+        for (let c = 2; c < cols - 2; c++) {
+          const y = tops[c + 1];
+          if (!(y < tops[c - 1] && y < tops[c + 3] && y < rows * 0.5)) continue;
+          for (let k = 1; k < 18; k++) if (noise(k * 0.35 - this.t * 2.2, c * 0.7) > 0.36) O.put(c + k, (y - k * 0.3 - 1) | 0, k < 6 ? 126 : 46, k < 4 ? 3 : 2);
         }
       }
     },
@@ -766,8 +825,8 @@ const Ascii = (() => {
   });
   L.haze = () => ({ init() {}, tick(dt) { this.t = (this.t || 0) + dt; }, paint(B, O, M) { const { cols, rows } = M.G; for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const v = 0.12 + 0.15 * fbm(c * 0.03 + this.t * 0.03, r * 0.1); const i = r * cols + c; if (v > B[i]) B[i] = v; } } });
   // snow driven sideways in gusts
-  L.blizzard = () => ({
-    init(G) { this.p = Array.from({ length: Math.round(G.cols * G.rows * 0.035) }, () => ({ c: rr(0, G.cols), r: rr(0, G.rows), v: rr(10, 26), s: Math.random(), p: rr(0, TAU) })); },
+  L.blizzard = (o = {}) => ({
+    init(G) { this.p = Array.from({ length: Math.round(G.cols * G.rows * 0.035 * (o.n ?? 1)) }, () => ({ c: rr(0, G.cols), r: rr(0, G.rows), v: rr(10, 26), s: Math.random(), p: rr(0, TAU) })); },
     tick(dt, M) {
       this.t = (this.t || 0) + dt;
       this.w = (0.55 + 0.9 * noise(this.t * 0.15, 3)) * (0.85 + 0.3 * M.go) * (M.G.cols / 120);

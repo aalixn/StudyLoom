@@ -719,16 +719,17 @@ const Engine = (() => {
     birds() {
       return {
         tick(t, dt) {
-          if (rnd() < 0.3 * dt) {
-            const base = 2400 + rnd() * 2400, p = (rnd() - 0.5) * 1.6, n = 2 + Math.floor(rnd() * 5);
+          if (rnd() < 0.18 * dt) { // distant birds: lower, rounder, softer, with a little room on them
+            const base = 1500 + rnd() * 1300, p = (rnd() - 0.5) * 1.4, n = 2 + Math.floor(rnd() * 4), lp = filt('lowpass', 3200), pn = pan(p);
+            lp.connect(pn); pn.connect(bus.nature); pn.connect(revIn);
             let tt = t;
             for (let k = 0; k < n; k++) {
-              const o = osc('sine', base, tt), g = gain(0), d = 0.05 + rnd() * 0.08;
-              o.frequency.linearRampToValueAtTime(base * (1.1 + rnd() * 0.5), tt + d * 0.5);
-              o.frequency.linearRampToValueAtTime(base * (0.8 + rnd() * 0.2), tt + d);
-              g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(0.03, tt + 0.01); g.gain.linearRampToValueAtTime(0, tt + d);
-              chain(o, g, pan(p), bus.nature); o.start(tt); o.stop(tt + d + 0.01);
-              tt += d + 0.03 + rnd() * 0.08;
+              const o = osc('sine', base, tt), g = gain(0), d = 0.09 + rnd() * 0.1, a = 0.012 + rnd() * 0.008;
+              o.frequency.linearRampToValueAtTime(base * (1.05 + rnd() * 0.25), tt + d * 0.5);
+              o.frequency.linearRampToValueAtTime(base * (0.88 + rnd() * 0.1), tt + d);
+              g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(a, tt + 0.03); g.gain.linearRampToValueAtTime(0, tt + d);
+              o.connect(g); g.connect(lp); o.start(tt); o.stop(tt + d + 0.01);
+              tt += d + 0.06 + rnd() * 0.12;
             }
           }
         },
@@ -736,7 +737,7 @@ const Engine = (() => {
     },
     wind(cold) {
       const s = loopNoise('pink'), bp = filt('bandpass', cold ? 900 : 500, 1.2), g = gain(0.2);
-      chain(s, bp, g, bus.nature);
+      chain(s, bp, filt('lowpass', cold ? 2200 : 1400), g, bus.nature);
       return {
         stop() { s.stop(); },
         tick(t, dt) {
@@ -748,16 +749,16 @@ const Engine = (() => {
       };
     },
     stream() {
-      const s = loopNoise('white'), bp = filt('bandpass', 1400, 0.8), g = gain(0.06);
-      chain(s, bp, g, bus.nature);
+      const s = loopNoise('pink'), bp = filt('bandpass', 700, 0.7), g = gain(0.09); // a soft, round babble
+      chain(s, bp, filt('lowpass', 1600), g, bus.nature);
       return {
         stop() { s.stop(); },
         tick(t, dt) {
-          if (rnd() < 10 * dt) {
-            const tt = t + rnd() * dt, f = 500 + rnd() * 900;
+          if (rnd() < 6 * dt) {
+            const tt = t + rnd() * dt, f = 350 + rnd() * 450;
             const o = osc('sine', f, tt), gg = gain(0);
-            o.frequency.exponentialRampToValueAtTime(f * 1.6, tt + 0.04);
-            gg.gain.setValueAtTime(0.015, tt); gg.gain.exponentialRampToValueAtTime(0.0001, tt + 0.05);
+            o.frequency.exponentialRampToValueAtTime(f * 1.4, tt + 0.05);
+            gg.gain.setValueAtTime(0, tt); gg.gain.linearRampToValueAtTime(0.008, tt + 0.008); gg.gain.exponentialRampToValueAtTime(0.0001, tt + 0.06);
             chain(o, gg, pan((rnd() - 0.5)), bus.nature); o.start(tt); o.stop(tt + 0.06);
           }
         },
@@ -771,9 +772,9 @@ const Engine = (() => {
         stop() { s.stop(); },
         tick(t) {
           if (t >= next) {
-            const rise = 2.5 + rnd() * 2, fall = 4 + rnd() * 3, peak = 0.35 + rnd() * 0.3;
+            const rise = 2.5 + rnd() * 2, fall = 4 + rnd() * 3, peak = 0.25 + rnd() * 0.16; // big breakers kept a little softer
             g.gain.setTargetAtTime(peak, t, rise / 3); g.gain.setTargetAtTime(0.05, t + rise, fall / 3);
-            lp.frequency.setTargetAtTime(1800 + rnd() * 1500, t, rise / 3); lp.frequency.setTargetAtTime(450, t + rise, fall / 3);
+            lp.frequency.setTargetAtTime(1300 + rnd() * 900, t, rise / 3); lp.frequency.setTargetAtTime(450, t + rise, fall / 3);
             next = t + rise + fall + rnd() * 2;
           }
         },
@@ -784,21 +785,44 @@ const Engine = (() => {
       chain(s, filt('lowpass', 170), g, bus.nature);
       const s2 = loopNoise('pink'), g2 = gain(0.05);
       chain(s2, filt('bandpass', 1300, 0.7), g2, bus.nature);
-      let next = 0;
-      const clack = (tt, v) => {
-        const o = osc('sine', 75, tt); o.frequency.exponentialRampToValueAtTime(45, tt + 0.08);
-        const gg = gain(0); gg.gain.setValueAtTime(v * 0.4, tt); gg.gain.exponentialRampToValueAtTime(0.0001, tt + 0.15);
-        chain(o, gg, bus.nature); o.start(tt); o.stop(tt + 0.16);
-        const n = noiseSrc('white', tt, 0.05), ng = gain(0); ng.gain.setValueAtTime(v * 0.12, tt); ng.gain.exponentialRampToValueAtTime(0.0001, tt + 0.05);
-        chain(n, filt('bandpass', 1100, 1.5), ng, bus.nature);
+      // rolling noise of steel wheels on rail under the floor, swelling and easing as the carriage sways
+      const roll = loopNoise('brown'), rlp = filt('lowpass', 420, 0.7), rg = gain(0.14);
+      chain(roll, filt('highpass', 60), rlp, rg, bus.nature);
+      const steel = loopNoise('pink'), sbp = filt('bandpass', 620, 3), sg = gain(0.012); // faint metallic rail hum
+      chain(steel, sbp, sg, bus.nature);
+      let next = 0, sway = 0;
+      // one wheel hitting a rail joint: a dull iron thunk through the floor plus a short, damped metallic knock
+      const wheel = (tt, v, pn) => {
+        tt += (rnd() - 0.5) * 0.008;
+        const o = osc('sine', 62, tt); o.frequency.exponentialRampToValueAtTime(38, tt + 0.09);
+        const gg = gain(0); gg.gain.setValueAtTime(0, tt); gg.gain.linearRampToValueAtTime(v * 0.32, tt + 0.004); gg.gain.exponentialRampToValueAtTime(0.0001, tt + 0.18);
+        chain(o, gg, pan(pn), bus.nature); o.start(tt); o.stop(tt + 0.2);
+        const n = noiseSrc('pink', tt, 0.12), ng = gain(0);
+        ng.gain.setValueAtTime(0, tt); ng.gain.linearRampToValueAtTime(v * 0.22, tt + 0.002); ng.gain.exponentialRampToValueAtTime(0.0001, tt + 0.07 + rnd() * 0.03);
+        chain(n, filt('bandpass', 260 + rnd() * 80, 1.6), filt('lowpass', 900), ng, pan(pn), bus.nature);
+        const k = noiseSrc('white', tt, 0.05), kg = gain(0); // the steel 'tk'
+        kg.gain.setValueAtTime(0, tt); kg.gain.linearRampToValueAtTime(v * 0.035, tt + 0.001); kg.gain.exponentialRampToValueAtTime(0.0001, tt + 0.025);
+        chain(k, filt('bandpass', 1700 + rnd() * 400, 6), kg, pan(pn), bus.nature);
       };
       return {
-        stop() { s.stop(); s2.stop(); },
-        tick(t) {
+        stop() { s.stop(); s2.stop(); roll.stop(); steel.stop(); },
+        tick(t, dt) {
           if (t >= next) {
-            const v = 0.8 + rnd() * 0.2;
-            clack(t, v); clack(t + 0.13, v * 0.8); clack(t + 0.62, v * 0.9); clack(t + 0.75, v * 0.7);
-            next = t + 1.55 + (rnd() - 0.5) * 0.04;
+            // the classic 'ta-dum ... ta-dum': both axles of our bogie, then the far bogie of the next carriage, quieter
+            const v = 0.75 + rnd() * 0.25, gap = 0.105 + (rnd() - 0.5) * 0.01;
+            wheel(t, v, -0.15); wheel(t + gap, v * 0.85, -0.15);
+            wheel(t + 0.58, v * 0.55, 0.25); wheel(t + 0.58 + gap, v * 0.48, 0.25);
+            if (rnd() < 0.12) { wheel(t + 0.95, v * 0.4, 0); } // a loose joint / crossover now and then
+            next = t + 1.5 + (rnd() - 0.5) * 0.05;
+          }
+          sway += dt;
+          if (rnd() < 0.5 * dt) { rg.gain.setTargetAtTime(0.11 + 0.05 * (0.5 + 0.5 * Math.sin(sway * 0.4)) + rnd() * 0.03, t, 1.2); rlp.frequency.setTargetAtTime(340 + rnd() * 160, t, 1.5); }
+          if (rnd() < 0.3 * dt) { sg.gain.setTargetAtTime(0.006 + rnd() * 0.012, t, 2); sbp.frequency.setTargetAtTime(520 + rnd() * 220, t, 2); }
+          if (rnd() < 0.006 * dt) { // a long gentle curve: a faint, low flange squeal that swells and fades
+            const d = 3 + rnd() * 3, o = osc('sine', 900 + rnd() * 300, t), g = gain(0);
+            o.frequency.linearRampToValueAtTime(o.frequency.value * 1.04, t + d);
+            g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.004, t + d * 0.4); g.gain.linearRampToValueAtTime(0, t + d);
+            chain(o, filt('lowpass', 1500), g, pan(0.3), bus.nature); g.connect(revIn); o.start(t); o.stop(t + d + 0.05);
           }
         },
       };
@@ -857,32 +881,43 @@ const Engine = (() => {
       };
     },
     cafe() { // a room of quiet chatter, cups and the odd espresso hiss
+      const warm = filt('lowpass', 1500, 0.5); warm.connect(bus.nature); // everything in the room goes through a soft, warm filter
       const voices = [0, 1, 2, 3].map((i) => {
-        const s = loopNoise('pink'), bp = filt('bandpass', 350 + i * 260, 3), g = gain(0.04), p2 = pan(-0.7 + i * 0.45);
-        chain(s, bp, g, p2, bus.nature); return { s, bp, g };
+        const s = loopNoise('brown'), bp = filt('bandpass', 260 + i * 140, 2), g = gain(0.03), p2 = pan(-0.6 + i * 0.4);
+        chain(s, bp, g, p2, warm); return { s, bp, g };
       });
-      const room = loopNoise('brown'), rg = gain(0.08); chain(room, filt('lowpass', 300), rg, bus.nature);
+      const room = loopNoise('brown'), rg = gain(0.1); chain(room, filt('lowpass', 260), rg, bus.nature);
       return {
         stop() { voices.forEach((v) => v.s.stop()); room.stop(); },
         tick(t, dt) {
           for (const v of voices) { // syllable-like wobble
-            if (rnd() < 6 * dt) v.g.gain.setTargetAtTime(rnd() < 0.3 ? 0.01 : 0.03 + rnd() * 0.07, t, 0.06);
-            if (rnd() < 2 * dt) v.bp.frequency.setTargetAtTime(300 + rnd() * 1000, t, 0.1);
+            if (rnd() < 4 * dt) v.g.gain.setTargetAtTime(rnd() < 0.3 ? 0.01 : 0.03 + rnd() * 0.05, t, 0.12);
+            if (rnd() < 1.2 * dt) v.bp.frequency.setTargetAtTime(220 + rnd() * 600, t, 0.2);
           }
-          if (rnd() < 0.25 * dt) { // cup on saucer
-            const f = 2400 + rnd() * 1800, p2 = pan((rnd() - 0.5) * 1.4);
-            for (const [m, a] of [[1, 0.05], [2.7, 0.025], [5.4, 0.012]]) {
+          if (rnd() < 0.15 * dt) { // a cup set down, across the room: a soft low clink, no sharp ring
+            const f = 900 + rnd() * 500, p2 = pan((rnd() - 0.5) * 1.2);
+            for (const [m, a] of [[1, 0.018], [2.4, 0.006]]) {
               const o = osc('sine', f * m, t), g = gain(0);
-              g.gain.setValueAtTime(a, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4 / m);
-              chain(o, g, p2, bus.nature); o.start(t); o.stop(t + 0.45);
+              g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3 / m);
+              chain(o, g, p2, warm); o.start(t); o.stop(t + 0.35);
             }
           }
-          if (rnd() < 0.012 * dt) { // espresso machine
-            const n = noiseSrc('white', t, 4), g = gain(0);
-            g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + 0.3); g.gain.setValueAtTime(0.05, t + 3); g.gain.linearRampToValueAtTime(0, t + 3.8);
-            chain(n, filt('bandpass', 3200, 1.2), g, pan(0.6), bus.nature);
+          if (rnd() < 0.008 * dt) { // espresso machine, far off: a low muffled whoosh
+            const n = noiseSrc('pink', t, 4), g = gain(0);
+            g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.03, t + 0.6); g.gain.setValueAtTime(0.03, t + 2.8); g.gain.linearRampToValueAtTime(0, t + 3.8);
+            chain(n, filt('bandpass', 900, 0.8), g, pan(0.5), warm);
           }
         },
+      };
+    },
+    glassrain() { // rain heard from inside, behind the window: soft and low, no bright drips
+      const s = loopNoise('pink'), g = gain(0.1);
+      chain(s, filt('lowpass', 900), filt('highpass', 120), g, bus.nature);
+      const s2 = loopNoise('brown'), g2 = gain(0.08);
+      chain(s2, filt('lowpass', 400), g2, bus.nature);
+      return {
+        stop() { s.stop(); s2.stop(); },
+        tick(t, dt) { if (rnd() < 0.3 * dt) g.gain.setTargetAtTime(0.07 + rnd() * 0.06, t, 2); },
       };
     },
     chimes() { // wind chimes on a pentatonic scale, in little gusts
@@ -1160,7 +1195,7 @@ const Scenes = (() => {
       colors: ['#3b2418', '#ffcc80'],
       music: { root: 58, mode: 'dorian', bpm: 82, barsPerChord: 1, beats: 'lofi', swing: 0.15, pianoDensity: 0.65, pianoTone: 0.45, padWave: 'triangle', padCut: 1500, bassMove: true },
       lute: { piano: 0.75, synth: 0.3, beats: 0.5, bass: 0.5, nature: 0.45 },
-      nature: ['cafe', 'rain:1'],
+      nature: ['cafe', 'glassrain'],
     },
     {
       id: 'zen', name: 'Zen garden', tags: ['Piano', 'Nature'], blurb: 'Koi pond — light blue water, an orange koi, tadpoles, pink stones around.',
@@ -1573,7 +1608,7 @@ const Ascii = (() => {
     train:      { hue: 26,  sat: 46, lit: 0.66, layers: [['sun', { x: 0.7, y: 0.5, r: 0.09 }], ['ridge', { kind: 'hills', y: 0.52, amp: 0.1, speed: 6, shade: 0.12 }], ['ridge', { kind: 'hills', y: 0.68, amp: 0.08, speed: 16, shade: 0.2 }], ['blurtrees', {}], ['poles', { speed: 40 }], ['birds', {}]] },
     tide:       { hue: 218, sat: 40, lit: 0.46, layers: [['sky', { stars: 0.9, hor: 0.45, moon: [0.7, 0.18, 0.07] }], ['waves', { y: 0.45, glint: 0.7, rough: true, speed: 0.75 }], ['shore', {}], ['meteor', { every: [5, 6], maxY: 0.42 }]] },
     grove:      { hue: 118, sat: 32, lit: 0.6,  layers: [['sky', { stars: 0, hor: 0.5, glow: 0.35 }], ['shafts', { slant: 0.2 }], ['pines', { y: 0.64, auto: 8, h: [0.2, 0.3], fill: 0.1, t: 1, sway: 0.3 }], ['mist', { y: 0.62 }], ['pines', { y: 0.92, list: [[0.05, 0.74], [0.15, 0.56], [0.85, 0.6], [0.95, 0.78]], fill: 0.16, t: 2, sway: 1 }], ['grass', { y: 0.92 }], ['gpond', { x: 0.5, y: 0.8, rx: 0.31, ry: 0.15 }], ['pines', { y: 1.08, list: [[0.27, 0.3], [0.73, 0.32], [0.01, 0.5], [0.99, 0.46]], fill: 0.16, t: 2, sway: 0.8 }], ['fireflies', { n: 26, x: [0.22, 0.78], y: [0.3, 0.8] }]] },
-    peaks:      { hue: 204, sat: 20, lit: 0.8,  layers: [['haze', {}], ['ridge', { kind: 'massif', y: 0.74, amp: 0.62, speed: 0, shade: 0.12, snow: true, plumes: true }], ['ridge', { kind: 'peaks', y: 0.9, amp: 0.09, speed: 0, shade: 0.2, snow: true }], ['mist', { y: 0.68, amt: 0.35 }], ['blizzard', {}]] },
+    peaks:      { hue: 204, sat: 20, lit: 0.8,  layers: [['haze', {}], ['sky', { stars: 0.8, hor: 0.6, glow: 0.1, moon: [0.14, 0.13, 0.05] }], ['fall', { kind: 'snow', n: 0.5, wind: 0.3 }], ['mtn', { y: 0.6, amp: 0.3, f: 7, dim: 0.36, snow: 0.3, sway: 0.5, rough: 0.04 }], ['mtn', { y: 0.7, amp: 0.36, f: 4.2, dim: 0.6, snow: 0.36, sway: 1.3, shade: 0.1 }], ['mist', { y: 0.68, amt: 0.3 }], ['mtn', { y: 0.88, amp: 0.72, dim: 1, snow: 0.36, sway: 3, shade: 0.12, gullies: true, plumes: true, list: [[0.5, 0.3, 1, 1.15], [0.26, 0.19, 0.6, 1.25], [0.76, 0.21, 0.68, 1.2], [0.07, 0.14, 0.4, 1.3], [0.94, 0.14, 0.44, 1.3]] }], ['mist', { y: 0.84, amt: 0.32 }], ['mtn', { y: 1.02, amp: 0.22, f: 2.4, dim: 0.8, snow: 0.72, sway: 6, shade: 0.05 }], ['blizzard', { n: 0.65 }], ['fall', { kind: 'snow', n: 0.7, wind: 0.6 }]] },
     orbit:      { hue: 252, sat: 38, lit: 0.36, layers: [['nebula', {}], ['sky', { stars: 1.1, hor: 2, drift: 0.15, calm: true }]] },
     city:       { hue: 214, sat: 42, lit: 0.5,  layers: [['sky', { stars: 0.3, hor: 0.6 }], ['airliner', { period: 60, size: 0.16, y: 0.3, fade: 0.7 }], ['skyline', { far: true, y: 0.45, dim: 0.55 }], ['skyline', { far: false, y: 0.6, dim: 1 }], ['towers', { list: [[0.21, 0.075, 0.12, 1], [0.8, 0.065, 0.2, 2]] }], ['traffic', { y: 0.76 }]] },
     dunes:      { hue: 30,  sat: 46, lit: 0.55, layers: [['sky', { stars: 0.3, hor: 0.55, glow: 0.4 }], ['sun', { x: 0.78, y: 0.5, r: 0.1 }], ['ridge', { kind: 'dunes', y: 0.58, amp: 0.08, speed: 0, shade: 0.16, caravan: true }], ['shimmer', { y: 0.52 }], ['ridge', { kind: 'dunes', y: 0.8, amp: 0.06, speed: 0.4, shade: 0.24 }], ['sand', {}]] },
@@ -1701,6 +1736,65 @@ const Ascii = (() => {
           const span = cols + 40, x = ((this.cv || 0) - j * step) % span; const c0 = (x < 0 ? x + span : x) - 20;
           const y = Math.floor(this.top(c0 + 5, M.G));
           stamp(O, c0, y - 3, CAMEL[(Math.floor((this.cv || 0) * 1.6) + j) & 1], j === 0 ? 3 : 2);
+        }
+      }
+    },
+  });
+
+  // a mountain range with depth: dim = how far away it is (fades into the haze), snow above a snowline,
+  // faces lit from the upper left, a crisp outline, and a slow sideways sway (bigger for nearer ranges) for parallax.
+  // list = fixed peaks [x, half-width, height, sharpness]; otherwise f = how many peaks across the screen.
+  L.mtn = (o) => ({
+    init() { this.seed = o.seed ?? rr(0, 100); this.t = rr(0, 60); this.off = 0; },
+    tick(dt, M) { this.t += dt; this.off = Math.sin(this.t * 0.035) * (o.sway || 0) * (M.G.cols / 120); },
+    h(X) {
+      let hh = 0;
+      if (o.list) for (const [x0, w, h, p] of o.list) hh = Math.max(hh, h * Math.pow(Math.max(0, 1 - Math.abs(X - x0) / w), p || 1.3));
+      else {
+        const n = 1 - Math.abs(2 * noise(X * o.f + this.seed, 1.3) - 1), m = 1 - Math.abs(2 * noise(X * o.f * 2.3 + this.seed, 4.1) - 1);
+        hh = 0.12 + 0.7 * Math.pow(n, 1.8) + 0.22 * Math.pow(m, 2.5);
+      }
+      if (hh > 0.02) hh += (o.rough ?? 0.06) * (noise(X * 22 + this.seed, 2) - 0.5) + 0.03 * (noise(X * 60, 5 + this.seed) - 0.5);
+      return hh;
+    },
+    top(c, G) { return o.y * G.rows - o.amp * G.rows * this.h((c + this.off) / G.cols); },
+    paint(B, O, M) {
+      const G = M.G, { cols, rows } = G, dim = o.dim ?? 1, sh = o.shade ?? 0.12, tier = dim > 0.85 ? 3 : dim > 0.55 ? 2 : 1;
+      const tops = new Float32Array(cols + 2);
+      for (let c = -1; c <= cols; c++) tops[c + 1] = this.top(c, G);
+      const line = o.y * rows - o.amp * rows * (o.snow ?? 0.45);
+      for (let c = 0; c < cols; c++) {
+        const y = tops[c + 1], slope = (tops[c + 2] - tops[c]) * 0.5, lit = clamp(-slope * 0.9, -1, 1);
+        const sl = line + 4 * (noise(c * 0.15, this.seed) - 0.5);
+        for (let r = Math.max(0, Math.floor(y)); r < rows; r++) {
+          const i = r * cols + c, d = r - y;
+          let v = (sh + 0.08) * (0.75 + 0.5 * noise(c * 0.3 + this.seed, r * 0.4)) + 0.18 * Math.exp(-d / 3) + 0.06 * lit;
+          const streak = r < sl + rows * 0.06 && noise(c * 0.55 + this.seed, r * 0.07) > 0.58; // snow running down the gullies
+          if (o.snow !== 0 && (r < sl || streak)) v = Math.max(v, (streak && r >= sl ? 0.42 : 0.55) + 0.25 * lit + 0.08 * noise(c * 0.5, r * 0.5) - d * 0.003);
+          if (d < 1.2) v = Math.max(v, 0.5 + 0.25 * lit);
+          B[i] = v * dim + (1 - dim) * 0.14; // far ranges fade into the haze
+          O.clear(c, r);
+        }
+        // the outline: / up the left faces, \ down the right, ^ on summits
+        const yp = tops[c], yn = tops[c + 2], peak = y <= yp && y <= yn && (yp - y > 0.4 || yn - y > 0.4);
+        const ch = peak ? 94 : slope < -0.35 ? 47 : slope > 0.35 ? 92 : 95;
+        const r0 = Math.floor(y), r1 = Math.floor(Math.max(y, Math.min(yp, yn)));
+        for (let r = r0; r <= r1 && r < r0 + 4; r++) O.put(c, r, ch, tier);
+      }
+      if (o.list && o.gullies) for (const [x0, , h] of o.list) { // ridgelines running down from the summits
+        if (h < 0.35) continue;
+        const sc = Math.round(x0 * cols - this.off), sr = this.top(sc, G), n = h > 0.8 ? 5 : 3;
+        for (let k = 0; k < n; k++) {
+          const side = k % 2 ? 1 : -1, f = (k + 1) / (n + 1), len = rows * o.amp * h * (0.3 + 0.35 * f);
+          const ex = sc + side * len * (0.8 + 0.5 * f), ey = Math.min(rows - 1, sr + len * 0.85);
+          seg(O, G, sc + side * (k >> 1), sr + 1.5 + k * 0.6, ex, ey, ey < line ? 3 : 2);
+        }
+      }
+      if (o.plumes) { // snow blown off the summits, streaming downwind
+        for (let c = 2; c < cols - 2; c++) {
+          const y = tops[c + 1];
+          if (!(y < tops[c - 1] && y < tops[c + 3] && y < rows * 0.5)) continue;
+          for (let k = 1; k < 18; k++) if (noise(k * 0.35 - this.t * 2.2, c * 0.7) > 0.36) O.put(c + k, (y - k * 0.3 - 1) | 0, k < 6 ? 126 : 46, k < 4 ? 3 : 2);
         }
       }
     },
@@ -2295,8 +2389,8 @@ const Ascii = (() => {
   });
   L.haze = () => ({ init() {}, tick(dt) { this.t = (this.t || 0) + dt; }, paint(B, O, M) { const { cols, rows } = M.G; for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const v = 0.12 + 0.15 * fbm(c * 0.03 + this.t * 0.03, r * 0.1); const i = r * cols + c; if (v > B[i]) B[i] = v; } } });
   // snow driven sideways in gusts
-  L.blizzard = () => ({
-    init(G) { this.p = Array.from({ length: Math.round(G.cols * G.rows * 0.035) }, () => ({ c: rr(0, G.cols), r: rr(0, G.rows), v: rr(10, 26), s: Math.random(), p: rr(0, TAU) })); },
+  L.blizzard = (o = {}) => ({
+    init(G) { this.p = Array.from({ length: Math.round(G.cols * G.rows * 0.035 * (o.n ?? 1)) }, () => ({ c: rr(0, G.cols), r: rr(0, G.rows), v: rr(10, 26), s: Math.random(), p: rr(0, TAU) })); },
     tick(dt, M) {
       this.t = (this.t || 0) + dt;
       this.w = (0.55 + 0.9 * noise(this.t * 0.15, 3)) * (0.85 + 0.3 * M.go) * (M.G.cols / 120);
