@@ -19,6 +19,21 @@ Sixteen hand-built scenes drawn entirely out of text characters, each one reacti
 
 </div>
 
+## What's new in 1.7.2
+
+Calmer ambience on four scenes and a rebuilt Snowy peaks.
+
+**Sound**
+- **Café corner:** no more sharp highs. Chatter, cups and the espresso machine are now warm and muffled, cups give a soft low clink, and the rain sounds like it's behind the café window.
+- **Forest grove:** birds are lower, softer and less frequent with a little room echo; the stream is a soft babble instead of a hiss; the wind's high end is rolled off. (Zen garden shares the birds and stream, so it's softer too.)
+- **Moonlit tide:** the big waves are about 30% quieter and less bright; the quiet waves are unchanged.
+- **Train window:** realistic wheels over rail joints: the "ta-dum … ta-dum" of both bogies, a rolling rumble that swells with the carriage's sway, a faint rail hum and a rare soft squeal on curves. The cabin sound is unchanged.
+
+**Picture**
+- **Snowy peaks:** fixed a bug that drew the big mountain off-screen. It's now a layered range with a large central peak, two snowy shoulder peaks, two faint far ranges behind and dark foothills in front, each layer drifting at its own speed for depth. Moon and stars overhead; the blizzard is kept, slightly thinner, with an extra layer of gentle falling snow.
+
+Older versions are listed on the [Releases](../../releases) page.
+
 ## Features
 
 - **Endless generative music** made live with Web Audio, with moods, modes and soft beats that never loop.
@@ -33,7 +48,7 @@ Sixteen hand-built scenes drawn entirely out of text characters, each one reacti
 | | | | |
 |---|---|---|---|
 | **Quiet study**<br>Night window, drifting clouds | **Rainy evening**<br>Street level, headlight beams | **Campfire**<br>Pine treeline and fireflies | **Night drive**<br>Synthwave road |
-| **Train window**<br>Hills, poles, birds | **Moonlit tide**<br>Storm-style waves, shooting stars | **Forest grove**<br>Pine valley and pond | **Snowy peaks**<br>One great mountain, blizzard |
+| **Train window**<br>Hills, poles, birds | **Moonlit tide**<br>Storm-style waves, shooting stars | **Forest grove**<br>Pine valley and pond | **Snowy peaks**<br>Layered mountain range, snowfall |
 | **Starfield drift**<br>Lava-lamp nebula | **City lights**<br>Towers, traffic, distant airliner | **Desert dusk**<br>Camel caravan | **Deep sea**<br>A circling shark |
 | **Northern lights**<br>Blue spiral aurora | **Café corner**<br>Cottages, steam, candles | **Zen garden**<br>Koi pond, tadpoles | **Stormy lighthouse**<br>Lightning and spray |
 
