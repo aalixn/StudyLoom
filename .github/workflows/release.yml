@@ -1,3 +1,4 @@
+# Builds the Windows and Mac installers and attaches them to the release whenever a v* tag is pushed.
 name: Build installers
 
 on:

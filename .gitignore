@@ -1,3 +1,8 @@
+# dependencies and build output
 node_modules/
 dist/
 *.asar
+
+# OS clutter
+.DS_Store
+Thumbs.db

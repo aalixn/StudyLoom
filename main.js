@@ -1,3 +1,4 @@
+// Studyloom: the Electron main process. Opens the player window and passes its state to the page.
 const { app, BrowserWindow, Menu, shell } = require('electron');
 const path = require('path');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
