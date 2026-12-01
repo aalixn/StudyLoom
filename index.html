@@ -173,7 +173,7 @@
   <div id="cLabel">ready to focus</div>
   <div class="cBtns ui"><button id="cReset" class="ghost">Reset</button><button id="cStart" class="primary">Start focus</button><button id="cSkip" class="ghost">Skip</button></div>
 </div>
-<div id="keys" class="ui">Space play · click the left or right edge, or ←/→: scene · S scenes · L lute · A ambience · G clock or guitar · drag the clock to turn it, click it to start/pause · T timer settings and stats · P start/pause timer · F fullscreen</div>
+<div id="keys" class="ui">Space play · click the left or right edge, or ←/→: scene · S scenes · L lute · A ambience · T or Focus: bring in the clock (again: settings and stats) · G clock or guitar · drag the clock to turn it, click it to start/pause · P start/pause timer · F fullscreen</div>
 
 <div id="bar" class="glass ui">
   <button class="ic" id="prev" title="Previous scene (←)"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
@@ -183,7 +183,7 @@
   <button class="ic" id="scenesBtn" title="Scenes (S)"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></button>
   <button class="ic" id="luteBtn" title="Lute: shape the sound (L)"><svg viewBox="0 0 24 24"><path d="M6 3v18M10 3c3 4 3 14 0 18M14 3v18M18 3v18"/></svg></button>
   <button class="ic" id="ambBtn" title="Ambience: only the nature sounds (A)"><svg viewBox="0 0 24 24"><path d="M5 19c0-8 6-13 14-14-1 8-6 14-14 14z"/><path d="M5 19l7-7"/></svg></button>
-  <button class="ic" id="timerBtn" title="Focus timer and stats (T)"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg><span id="timerLabel">Focus</span></button>
+  <button class="ic" id="timerBtn" title="Focus: bring in the clock; press again for timer settings and stats (T)"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg><span id="timerLabel">Focus</span></button>
   <div class="sep"></div>
   <svg viewBox="0 0 24 24" style="opacity:.7"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 010 7"/></svg>
   <input type="range" id="vol" min="0" max="1" step="0.01" value="0.8" title="Volume">
@@ -1802,10 +1802,14 @@ const Clock = (() => {
       return p;
     }
 
-    function startTr(a, b, txt) {
+    // kind: 'swap' (scatter, then reform as the new time), 'enter' (only the reform: the clock collects itself
+    // out of the scene) or 'exit' (only the scatter: the clock dissolves into the scene, then onDone)
+    function startTr(a, b, txt, kind, onDone) {
       const X = TX[sceneId] || TX.study;
+      kind = kind || 'swap';
       const prep = (cells) => cells.map((c) => ({ ...c, rnd: R5(), ps: [0, 1, 2, 3].map(() => ({ r: R5(), j: [rr(-0.35, 0.35), rr(-0.35, 0.35), rr(-0.35, 0.35)], ch: pick(X.ch).charCodeAt(0) })) }));
-      tr = { from: prep(lay.cells), to: prep(layout(txt).cells), t0: t, dur: X.dur || 3.6, fm: a, tm: b, X };
+      const dur = (X.dur || 3.6) * (kind === 'swap' ? 1 : 0.62);
+      tr = { from: kind === 'enter' ? [] : prep(lay.cells), to: kind === 'exit' ? [] : prep(layout(txt).cells), t0: t, dur, fm: a, tm: b, X, kind, onDone, pending: true };
       piles.clear();
       for (const p of parts) if (p.kind === 'drip' || p.kind === 'spl' || p.tmp) p.dead = true;
     }
@@ -1814,6 +1818,7 @@ const Clock = (() => {
       if (!cols) return;
       const dt = Math.min(0.1, Math.max(0, dtIn || 0)), kf = dt * 60;
       t = tt;
+      if (tr && tr.pending) { tr.t0 = t; tr.pending = false; } // it starts on the first frame drawn after it was asked for
       const m = info.mode || 'idle', txt = info.text || '25:00', paused = !!info.paused;
       if (m !== mode) {
         const prev = mode; mode = m;
@@ -1863,7 +1868,7 @@ const Clock = (() => {
       }
       const sw = fx.sweep ? fx.sweep(t, S) : null;
       let fl = fx.flash ? fx.flash(t, S) : 0;
-      if (tr && tr.X.flash) { const ip = ((t - tr.t0) / tr.dur - 0.42) / 0.58; if (ip > 0 && ip < 0.16) fl = Math.max(fl, (1 - ip / 0.16) * (0.6 + 0.4 * sin(ip * 120))); }
+      if (tr && tr.X.flash && tr.kind !== 'exit') { const ip = tr.kind === 'enter' ? (t - tr.t0) / tr.dur : ((t - tr.t0) / tr.dur - 0.42) / 0.58; if (ip > 0 && ip < 0.16) fl = Math.max(fl, (1 - ip / 0.16) * (0.6 + 0.4 * sin(ip * 120))); }
       const dim = (fx.dim || 0.8) * (paused ? 0.7 : 1), cool = fx.cool || [1, 1, 1];
 
       const shade = (x, y, z, nx, ny, nz, tint, br, colon) => {
@@ -1901,7 +1906,7 @@ const Clock = (() => {
         const tint = mode === 'break' ? breakTint() : WHITE;
         for (let i = 0; i < np; i++) { const o = i * 7; shade(pts[o], pts[o + 1], pts[o + 2], pts[o + 3], pts[o + 4], pts[o + 5], tint, 1, pts[o + 6] > 0); }
       } else {
-        const X = tr.X, P = cl((t - tr.t0) / tr.dur), op = P / 0.55, ip = (P - 0.42) / 0.58;
+        const X = tr.X, P = cl((t - tr.t0) / tr.dur), op = tr.kind === 'exit' ? P : P / 0.55, ip = tr.kind === 'enter' ? P : (P - 0.42) / 0.58;
         const tf = tr.fm === 'break' ? breakTint() : WHITE, tt2 = tr.tm === 'break' ? breakTint() : WHITE;
         const inF = X.in || ((q, r, c) => X.out(1 - q, r, c));
         const dl = (st, c) => (st === 1 ? c.n : st === -1 ? 1 - c.n : c.rnd[4]);
@@ -1922,7 +1927,7 @@ const Clock = (() => {
           if (lq > 0.62) cube(c, o, (c.rnd[2] - 0.5) * (1 - q) * 3, 0.25 + 0.75 * sm(0.62, 1, lq), 0.5 + 0.5 * sm(0.62, 1, lq), tt2);
           if (lq < 0.92) { const b = sm(0, 0.25, lq) * (1 - sm(0.72, 0.92, lq)), col = mix(X.ac2, X.ac, lq), j = 1 + (1 - lq) * 1.5; for (const p of c.ps) bit(c, p, inF(q, p.r, c), j, col, b); }
         }
-        if (P >= 1) { tr = null; build(); }
+        if (P >= 1) { const done = tr.kind === 'exit' ? tr.onDone : null; tr = null; build(); if (done) done(); }
       }
       // where the clock is on screen, for grabbing it
       if (dr1 >= dr0) hit = { x0: (dc0 - 1) * cw, y0: (dr0 - 1) * line, x1: (dc1 + 2) * cw, y1: (dr1 + 2) * line };
@@ -2058,7 +2063,13 @@ const Clock = (() => {
       }
     }
 
-    function hitTest(x, y) { return x >= hit.x0 && x <= hit.x1 && y >= hit.y0 && y <= hit.y1; }
+    function enter(info) {
+      mode = info.mode || 'idle'; text = info.text || text; build();
+      if (mode === 'break') breathT0 = t;
+      startTr(mode, mode, text, 'enter');
+    }
+    function exit(onDone) { if (tr && tr.kind === 'exit') return; startTr(mode, mode, text, 'exit', onDone); }
+    function hitTest(x, y) { if (tr && tr.kind === 'exit') return false; return x >= hit.x0 && x <= hit.x1 && y >= hit.y0 && y <= hit.y1; }
     let yawRaw = 0, pitchRaw = 0;
     function grab(x, y) { dragging = true; lx = x; ly = y; moved = 0; yawRaw = 0.8 * Math.atanh(cl(yaw / 0.8, -0.99, 0.99)); pitchRaw = 0.5 * Math.atanh(cl(pitch / 0.5, -0.99, 0.99)); }
     function dragTo(x, y) {
@@ -2075,8 +2086,8 @@ const Clock = (() => {
       return { click: moved < 6 };
     }
     return {
-      resize, draw, setScene, hitTest, grab, dragTo, release,
-      dragging: () => dragging, breathIn: () => inhale, busy: () => !!tr,
+      resize, draw, setScene, hitTest, grab, dragTo, release, enter, exit,
+      dragging: () => dragging, breathIn: () => inhale, busy: () => !!tr, swapping: () => !!tr && tr.kind === 'swap',
       bottom: () => oy + unitPx * CY * 1.35 + line,
       _debug: () => ({ np, nT, parts: parts.length, piles: piles.size, cols, rows, ns, mode, tr: !!tr }),
     };
@@ -3704,14 +3715,35 @@ const Ascii = (() => {
   const ascii = Ascii.create($('ascii'));
   ascii.setScene(current.id);
   clock.setScene(current.id);
-  // the middle of the player shows the focus clock or the guitar (G switches)
-  let center = store.get('center', 'clock');
-  let showGuitar = center === 'guitar';
+  // The middle of the player shows the guitar until you press Focus (or start the timer): then the guitar fades
+  // and the clock collects itself out of the scene. G switches back and forth; the clock scatters into the scene.
+  let center = 'guitar', clockLeaving = false;
+  let showGuitar = true;
   function applyCenter() {
     showGuitar = center === 'guitar';
     $('guitar').classList.toggle('off', !showGuitar);
-    $('clock3d').classList.toggle('off', center !== 'clock');
+    $('clock3d').classList.toggle('off', center !== 'clock' && !clockLeaving);
     $('clockUi').classList.toggle('off', center !== 'clock');
+  }
+  function clockInfo() {
+    const F = window.SL && window.SL.focus, st = F ? F.state() : { phase: 'idle', running: false };
+    const brk = st.phase === 'short' || st.phase === 'long';
+    return { text: F ? F.text() : '25:00', mode: st.phase === 'idle' ? 'idle' : brk ? 'break' : 'focus', paused: st.phase !== 'idle' && !st.running };
+  }
+  function showClock() {
+    if (center === 'clock') return;
+    center = 'clock'; clockLeaving = false;
+    clock.enter(clockInfo());
+    applyCenter(); wake();
+  }
+  function showGuitarView() {
+    if (center === 'guitar') return;
+    center = 'guitar'; clockLeaving = true;
+    $('clockUi').classList.add('off');
+    clock.exit(() => { clockLeaving = false; applyCenter(); });
+    // the guitar comes back as the clock finishes scattering
+    $('guitar').classList.add('off'); showGuitar = false;
+    setTimeout(() => { if (center === 'guitar') { showGuitar = true; $('guitar').classList.remove('off'); } }, 1200);
   }
   applyCenter();
   let W = 0, H = 0, dpr = 1;
@@ -3763,7 +3795,7 @@ const Ascii = (() => {
       if (p.accent !== accent) { accent = p.accent; document.documentElement.style.setProperty('--accent', accent); }
     }
     if (showGuitar) guitar.draw(dt, T, Engine.signals(), Engine.isPlaying());
-    if (center === 'clock') drawClock(dt);
+    if (center === 'clock' || clockLeaving) drawClock(dt);
     drawLute(dt);
   }
 
@@ -3773,9 +3805,9 @@ const Ascii = (() => {
     const F = window.SL && window.SL.focus;
     const st = F ? F.state() : { phase: 'idle', running: false, round: 0, mode: 'pomo', every: 4 };
     const brk = st.phase === 'short' || st.phase === 'long';
-    clock.draw(dt, T, { text: F ? F.text() : '25:00', mode: st.phase === 'idle' ? 'idle' : brk ? 'break' : 'focus', paused: st.phase !== 'idle' && !st.running, playing: Engine.isPlaying() });
+    clock.draw(dt, T, clockInfo());
     let lbl;
-    if (clock.busy()) lbl = brk ? 'round done · nice work' : 'back to focus';
+    if (clock.swapping()) lbl = brk ? 'round done · nice work' : 'back to focus';
     else if (st.phase === 'idle') lbl = st.mode === 'pomo' ? 'ready to focus · click the clock to start' : 'timer ready · click the clock to start';
     else if (!st.running) lbl = brk ? 'break paused' : 'paused';
     else if (brk) lbl = (st.phase === 'long' ? 'long break' : 'break') + ' · ' + (clock.breathIn() ? 'breathe in' : 'breathe out');
@@ -3958,7 +3990,7 @@ const Ascii = (() => {
   }
   $('ambBtn').onclick = () => setAmbience(!ambience);
   $('ambBtn').classList.toggle('on', ambience);
-  function toggleGuitar() { center = center === 'guitar' ? 'clock' : 'guitar'; store.set('center', center); applyCenter(); }
+  function toggleGuitar() { if (center === 'guitar') showClock(); else showGuitarView(); }
 
   // ---------- keys and idle ----------
   addEventListener('keydown', (e) => {
@@ -3968,7 +4000,7 @@ const Ascii = (() => {
     else if (e.key === 'ArrowLeft') setScene(idx - 1);
     else if (e.key === 's' || e.key === 'S') { $('picker').classList.contains('open') ? closePicker() : openPicker(); }
     else if (e.key === 'l' || e.key === 'L') $('luteBtn').click();
-    else if (e.key === 't' || e.key === 'T') Focus.toggle();
+    else if (e.key === 't' || e.key === 'T') $('timerBtn').click();
     else if (e.key === 'p' || e.key === 'P') Focus.startPause();
     else if (e.key === 'g' || e.key === 'G') toggleGuitar();
     else if (e.key === 'a' || e.key === 'A') setAmbience(!ambience);
@@ -3980,7 +4012,7 @@ const Ascii = (() => {
   function poke() { document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => { if (Engine.isPlaying() && !$('picker').classList.contains('open') && drag == null && !guitar.dragging() && !clock.dragging() && !$('clockUi').matches(':hover') && !$('lute').matches(':hover') && !$('focus').matches(':hover') && !$('bar').matches(':hover')) document.body.classList.add('idle'); }, 4000); }
   addEventListener('pointermove', poke); addEventListener('pointerdown', poke);
 
-  window.SL = { start, setPlayIcon, poke, sceneId: () => current.id, store, guitarRoll: () => guitar._roll(), setBreakAmbience, center: () => center, clock, focus: null };
+  window.SL = { start, setPlayIcon, poke, sceneId: () => current.id, store, guitarRoll: () => guitar._roll(), setBreakAmbience, center: () => center, showClock, clock, focus: null };
   $('nowName').textContent = current.name;
   $('nowSub').textContent = current.tags.join(' · ') + '  —  ' + current.blurb;
   resize(); wake();
@@ -4075,6 +4107,7 @@ const Focus = (() => {
   }
 
   function startPause() {
+    if (window.SL.center() !== 'clock') window.SL.showClock();
     if (phase === 'idle') { begin('focus'); return; }
     if (running) { left = Math.max(0, endAt - Date.now()); running = false; save(true); }
     else { endAt = Date.now() + left; running = true; lastTick = Date.now(); if (phase === 'focus' && !Engine.isPlaying()) window.SL.start(); }
@@ -4229,7 +4262,7 @@ const Focus = (() => {
     $('focus').classList.toggle('open', open);
     if (open) render();
   }
-  $('timerBtn').onclick = () => toggle();
+  $('timerBtn').onclick = () => { if (window.SL.center() !== 'clock') window.SL.showClock(); else toggle(); };
   $('focusClose').onclick = () => toggle(false);
   $('fStart').onclick = startPause;
   $('fReset').onclick = reset;
