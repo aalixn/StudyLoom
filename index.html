@@ -100,7 +100,7 @@
   @keyframes veilIn { from { opacity: 0; -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0); } to { opacity: 1; -webkit-backdrop-filter: blur(18px) saturate(1.1); backdrop-filter: blur(18px) saturate(1.1); } }
   @keyframes popIn { from { opacity: 0; transform: translateY(22px) scale(.94); filter: blur(10px); } to { opacity: 1; transform: none; filter: blur(0); } }
   @media (prefers-reduced-motion: reduce) { #veil, #veil > * { animation: none !important; } }
-  #focus { position: fixed; left: 22px; bottom: 96px; width: 400px; max-height: calc(100vh - 130px); overflow: auto; padding: 12px 16px 16px; display: none; z-index: 4; }
+  #focus { position: fixed; right: 22px; bottom: 96px; width: 400px; max-height: calc(100vh - 130px); overflow: auto; padding: 12px 16px 16px; display: none; z-index: 4; }
   #focus.open { display: block; }
   #focus .tabs { display: flex; gap: 4px; align-items: center; margin-bottom: 10px; }
   #focus .tab { padding: 6px 12px; border-radius: 10px; font-size: 13px; color: var(--dim); }
@@ -109,6 +109,7 @@
   .seg { display: flex; background: rgba(255,255,255,.06); border-radius: 10px; padding: 3px; gap: 3px; }
   .seg button { flex: 1; padding: 6px; border-radius: 8px; font-size: 12.5px; color: var(--dim); }
   .seg button.on { background: rgba(255,255,255,.14); color: var(--text); }
+  .clock[hidden], .btns[hidden] { display: none !important; }
   .clock { position: relative; width: 210px; height: 210px; margin: 14px auto 8px; }
   .ring { width: 100%; height: 100%; transform: rotate(-90deg); }
   .ring circle { fill: none; stroke-width: 5; }
@@ -156,7 +157,13 @@
   .l0 { background: rgba(255,255,255,.07); } .l1 { background: rgba(242,194,123,.3); } .l2 { background: rgba(242,194,123,.55); } .l3 { background: rgba(242,194,123,.8); } .l4 { background: #ffd79a; }
   .exp { margin-top: 14px; flex-wrap: wrap; }
   .note { font-size: 11px; color: var(--dim); margin-top: 10px; line-height: 1.5; }
-  #keys { position: fixed; left: 22px; top: 40px; font-size: 11px; color: var(--dim); line-height: 1.7; }
+  #keys { position: fixed; left: 22px; top: 42px; z-index: 3; }
+  #keysBtn { font-size: 11px; letter-spacing: .18em; text-transform: lowercase; color: var(--dim); padding: 2px 0; }
+  #keysBtn:hover { color: var(--text); }
+  #keysList { margin-top: 8px; padding: 10px 14px; display: grid; gap: 6px; font-size: 12px; color: var(--dim); max-width: 380px; }
+  #keysList[hidden] { display: none; }
+  #keysList div { display: flex; gap: 10px; align-items: baseline; }
+  #keysList kbd { min-width: 46px; text-align: center; font: 600 11px ui-monospace, Consolas, monospace; color: var(--text); background: rgba(255,255,255,.08); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; }
   @media (max-width: 760px) { #keys { display: none; } #vol { display: none; } #lute, #focus { right: 10px; left: 10px; width: auto; } }
 </style>
 </head>
@@ -173,7 +180,22 @@
   <div id="cLabel">ready to focus</div>
   <div class="cBtns ui"><button id="cReset" class="ghost">Reset</button><button id="cStart" class="primary">Start focus</button><button id="cSkip" class="ghost">Skip</button></div>
 </div>
-<div id="keys" class="ui">Space play · click the left or right edge, or ←/→: scene · S scenes · L lute · A ambience · T or Focus: bring in the clock (again: settings and stats) · G clock or guitar · drag the clock to turn it, click it to start/pause · P start/pause timer · F fullscreen</div>
+<div id="keys" class="ui">
+  <button id="keysBtn" aria-expanded="false">Hotkeys <span id="keysArrow">▸</span></button>
+  <div id="keysList" class="glass" hidden>
+    <div><kbd>Space</kbd><span>Play / pause the music</span></div>
+    <div><kbd>← →</kbd><span>Previous / next scene (or click the left / right edge)</span></div>
+    <div><kbd>S</kbd><span>Scenes</span></div>
+    <div><kbd>L</kbd><span>Lute: shape the sound</span></div>
+    <div><kbd>A</kbd><span>Ambience: nature sounds only</span></div>
+    <div><kbd>T</kbd><span>Focus: bring in the clock / back to the guitar</span></div>
+    <div><kbd>P</kbd><span>Start / pause the timer</span></div>
+    <div><kbd>G</kbd><span>Switch between the clock and the guitar</span></div>
+    <div><kbd>I</kbd><span>Stats and timer settings</span></div>
+    <div><kbd>F</kbd><span>Fullscreen</span></div>
+    <div><kbd>Click</kbd><span>the clock to start / pause; drag it to turn it</span></div>
+  </div>
+</div>
 
 <div id="bar" class="glass ui">
   <button class="ic" id="prev" title="Previous scene (←)"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
@@ -183,7 +205,8 @@
   <button class="ic" id="scenesBtn" title="Scenes (S)"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></button>
   <button class="ic" id="luteBtn" title="Lute: shape the sound (L)"><svg viewBox="0 0 24 24"><path d="M6 3v18M10 3c3 4 3 14 0 18M14 3v18M18 3v18"/></svg></button>
   <button class="ic" id="ambBtn" title="Ambience: only the nature sounds (A)"><svg viewBox="0 0 24 24"><path d="M5 19c0-8 6-13 14-14-1 8-6 14-14 14z"/><path d="M5 19l7-7"/></svg></button>
-  <button class="ic" id="timerBtn" title="Focus: bring in the clock; press again for timer settings and stats (T)"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg><span id="timerLabel">Focus</span></button>
+  <button class="ic" id="timerBtn" title="Focus: bring in the clock; press again to go back to the guitar (T)"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg><span id="timerLabel">Focus</span></button>
+  <button class="ic" id="statsBtn" title="Stats and timer settings (I)"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V5M19 20v-6"/></svg></button>
   <div class="sep"></div>
   <svg viewBox="0 0 24 24" style="opacity:.7"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 010 7"/></svg>
   <input type="range" id="vol" min="0" max="1" step="0.01" value="0.8" title="Volume">
@@ -197,14 +220,14 @@
 </div>
 
 <div id="focus" class="glass ui">
-  <div class="tabs"><button class="tab on" data-tab="timer">Focus</button><button class="tab" data-tab="stats">Stats</button><button class="x" id="focusClose" title="Close">×</button></div>
-  <div class="pane" id="paneTimer">
+  <div class="tabs"><button class="tab on" data-tab="stats">Stats</button><button class="tab" data-tab="timer">Timer settings</button><button class="x" id="focusClose" title="Close">×</button></div>
+  <div class="pane" id="paneTimer" hidden>
     <div class="seg" id="modeSeg"><button data-mode="pomo" class="on">Pomodoro</button><button data-mode="timer">Timer</button></div>
-    <div class="clock"><svg viewBox="0 0 120 120" class="ring"><circle cx="60" cy="60" r="54" class="trk"/><circle cx="60" cy="60" r="54" id="ringArc" class="arc"/></svg>
+    <div class="clock" hidden><svg viewBox="0 0 120 120" class="ring"><circle cx="60" cy="60" r="54" class="trk"/><circle cx="60" cy="60" r="54" id="ringArc" class="arc"/></svg>
       <div class="ct"><div id="phaseLbl">Ready to focus</div><div id="bigTime">25:00</div><div id="roundLbl">Round 1 of 4</div></div></div>
-    <div class="row btns"><button id="fReset" class="ghost">Reset</button><button id="fStart" class="primary">Start focus</button><button id="fSkip" class="ghost">Skip</button></div>
-    <div class="goal"><div class="gl"><span>Today</span><span id="goalTxt">0m of 2h</span></div><div class="gbar"><div id="goalFill"></div></div></div>
-    <details class="set"><summary>Timer settings</summary>
+    <div class="row btns" hidden><button id="fReset" class="ghost">Reset</button><button id="fStart" class="primary">Start focus</button><button id="fSkip" class="ghost">Skip</button></div>
+    <div class="goal" style="margin-top:14px"><div class="gl"><span>Today</span><span id="goalTxt">0m of 2h</span></div><div class="gbar"><div id="goalFill"></div></div></div>
+    <details class="set" open><summary>Lengths and breaks</summary>
       <div class="grid2">
         <label>Focus <span><input type="number" id="sFocus" min="1" max="240"> min</span></label>
         <label>Short break <span><input type="number" id="sShort" min="1" max="60"> min</span></label>
@@ -217,7 +240,7 @@
       <label class="chk">During breaks <select id="sBreak"><option value="ambience">switch to ambience (nature only)</option><option value="quiet">keep the music, quieter</option><option value="keep">keep the music as is</option><option value="pause">pause the music</option></select></label>
     </details>
   </div>
-  <div class="pane" id="paneStats" hidden>
+  <div class="pane" id="paneStats">
     <div class="tiles" id="tiles"></div>
     <div class="seg" id="rangeSeg"><button data-r="week" class="on">Week</button><button data-r="month">Month</button><button data-r="year">Year</button></div>
     <div class="chart" id="chart"></div>
@@ -2013,7 +2036,7 @@ const Clock = (() => {
       if (fx.reflect && dr1 >= dr0 && !tr) {
         const top = dr0, base = dr1, depth = Math.min(rows - 1 - base, Math.round((base - top) * 0.85)), RF = fx.reflect;
         for (let k = 1; k <= depth; k++) {
-          const row = base + k, src = base - k + 1, xo = Math.round(sin(row * 0.9 + t * 1.7)), fade = 0.4 * (1 - k / (depth + 1));
+          const row = base + k, src = base - k + 1, xo = Math.round(sin(row * 0.9 + t * 1.7)), fade = 0.28 * (1 - k / (depth + 1));
           for (let c = dc0; c <= dc1; c++) {
             const sc = c - xo; if (sc < 0 || sc >= cols) continue;
             const si = src * cols + sc, di = row * cols + c;
@@ -4048,6 +4071,10 @@ const Ascii = (() => {
     Engine.setLevels(mixOf(lute), 1.2);
   }
   $('ambBtn').onclick = () => setAmbience(!ambience);
+  $('keysBtn').onclick = () => {
+    const open = $('keysList').hidden;
+    $('keysList').hidden = !open; $('keysBtn').setAttribute('aria-expanded', String(open)); $('keysArrow').textContent = open ? '▾' : '▸';
+  };
   $('ambBtn').classList.toggle('on', ambience);
   function toggleGuitar() { if (center === 'guitar') showClock(); else showGuitarView(); }
 
@@ -4064,14 +4091,16 @@ const Ascii = (() => {
     else if (e.key === 'g' || e.key === 'G') toggleGuitar();
     else if (e.key === 'a' || e.key === 'A') setAmbience(!ambience);
     else if (e.key === 'f' || e.key === 'F') $('fsBtn').click();
+    else if (e.key === 'i' || e.key === 'I') $('statsBtn').click();
+    else if (e.key === '?') $('keysBtn').click();
     else if (e.key === 'Escape') closePicker();
     poke();
   });
   let idleT = 0;
-  function poke() { document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => { if (Engine.isPlaying() && !$('picker').classList.contains('open') && drag == null && !guitar.dragging() && !clock.dragging() && !$('clockUi').matches(':hover') && !$('lute').matches(':hover') && !$('focus').matches(':hover') && !$('bar').matches(':hover')) document.body.classList.add('idle'); }, 4000); }
+  function poke() { document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => { if (Engine.isPlaying() && !$('picker').classList.contains('open') && drag == null && !guitar.dragging() && !clock.dragging() && !$('clockUi').matches(':hover') && $('keysList').hidden && !$('lute').matches(':hover') && !$('focus').matches(':hover') && !$('bar').matches(':hover')) document.body.classList.add('idle'); }, 4000); }
   addEventListener('pointermove', poke); addEventListener('pointerdown', poke);
 
-  window.SL = { start, setPlayIcon, poke, sceneId: () => current.id, store, guitarRoll: () => guitar._roll(), setBreakAmbience, center: () => center, showClock, clock, focus: null };
+  window.SL = { start, setPlayIcon, poke, sceneId: () => current.id, store, guitarRoll: () => guitar._roll(), setBreakAmbience, center: () => center, showClock, showGuitar: showGuitarView, clock, focus: null };
   $('nowName').textContent = current.name;
   $('nowSub').textContent = current.tags.join(' · ') + '  —  ' + current.blurb;
   resize(); wake();
@@ -4319,9 +4348,11 @@ const Focus = (() => {
   function toggle(force) {
     const open = force == null ? !$('focus').classList.contains('open') : force;
     $('focus').classList.toggle('open', open);
+    $('statsBtn').classList.toggle('on', open);
     if (open) render();
   }
-  $('timerBtn').onclick = () => { if (window.SL.center() !== 'clock') window.SL.showClock(); else toggle(); };
+  $('timerBtn').onclick = () => { if (window.SL.center() !== 'clock') window.SL.showClock(); else window.SL.showGuitar(); };
+  $('statsBtn').onclick = () => toggle();
   $('focusClose').onclick = () => toggle(false);
   $('fStart').onclick = startPause;
   $('fReset').onclick = reset;
