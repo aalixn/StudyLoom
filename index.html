@@ -14,6 +14,22 @@
   #zoneL { left: 22px; } #zoneR { right: 22px; }
   canvas#guitar { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; transition: opacity .5s ease; }
   canvas#guitar.off { opacity: 0; }
+  canvas#clock3d { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; transition: opacity .6s ease; }
+  canvas#clock3d.off { opacity: 0; }
+  #clockUi { position: fixed; left: 50%; top: 70%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; transition: opacity .6s ease; }
+  #clockUi.off { opacity: 0; }
+  #clockUi.off * { pointer-events: none !important; }
+  #cStrip { display: flex; gap: 5px; align-items: center; }
+  #cStrip i { display: block; height: 5px; border-radius: 3px; background: rgba(255,255,255,.16); transition: background .6s, opacity .6s; }
+  #cStrip i.f { width: 42px; } #cStrip i.s { width: 12px; } #cStrip i.l { width: 26px; }
+  #cStrip i.done { background: rgba(255,255,255,.5); }
+  #cStrip i.cur { background: #fff; box-shadow: 0 0 8px rgba(255,255,255,.45); }
+  #cStrip i.cur.brk { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  #cLabel { font-size: 13px; letter-spacing: .24em; text-transform: lowercase; color: rgba(243,239,232,.78); text-shadow: 0 1px 8px rgba(0,0,0,.8); white-space: nowrap; }
+  #clockUi .cBtns { display: flex; gap: 8px; pointer-events: auto; }
+  #clockUi .cBtns button { pointer-events: auto; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  #clockUi .cBtns .primary { min-width: 120px; padding: 8px 18px; font-size: 13px; }
+  #clockUi .cBtns .ghost { background: rgba(14,14,22,.35); }
   .ui { transition: opacity .6s ease; }
   body.idle .ui { opacity: 0; pointer-events: none; }
   body.idle { cursor: none; }
@@ -147,11 +163,17 @@
 <body>
 <canvas id="ascii"></canvas>
 <canvas id="guitar"></canvas>
+<canvas id="clock3d"></canvas>
 <div id="zoneL" class="zone ui">&lsaquo;</div><div id="zoneR" class="zone ui">&rsaquo;</div>
 
 <div id="brand" class="ui"><b>studyloom</b> · endless focus music</div>
 <div id="timerBadge" class="glass ui"></div>
-<div id="keys" class="ui">Space play · click the left or right edge, or ←/→: scene · S scenes · L lute · A ambience · G guitar · T focus · P start/pause timer · F fullscreen</div>
+<div id="clockUi">
+  <div id="cStrip"></div>
+  <div id="cLabel">ready to focus</div>
+  <div class="cBtns ui"><button id="cReset" class="ghost">Reset</button><button id="cStart" class="primary">Start focus</button><button id="cSkip" class="ghost">Skip</button></div>
+</div>
+<div id="keys" class="ui">Space play · click the left or right edge, or ←/→: scene · S scenes · L lute · A ambience · G clock or guitar · drag the clock to turn it, click it to start/pause · T timer settings and stats · P start/pause timer · F fullscreen</div>
 
 <div id="bar" class="glass ui">
   <button class="ic" id="prev" title="Previous scene (←)"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
@@ -192,7 +214,7 @@
         <label>Daily goal <span><input type="number" id="sGoal" min="10" max="960" step="10"> min</span></label>
       </div>
       <label class="chk"><input type="checkbox" id="sAuto"> Start the next focus round on its own after a break</label>
-      <label class="chk">During breaks <select id="sBreak"><option value="quiet">keep the music, quieter</option><option value="keep">keep the music as is</option><option value="pause">pause the music</option></select></label>
+      <label class="chk">During breaks <select id="sBreak"><option value="ambience">switch to ambience (nature only)</option><option value="quiet">keep the music, quieter</option><option value="keep">keep the music as is</option><option value="pause">pause the music</option></select></label>
     </details>
   </div>
   <div class="pane" id="paneStats" hidden>
@@ -1560,6 +1582,503 @@ const Guitar = (() => {
   }
 
   return { create, RAMP, W, D, hit };
+})();
+</script>
+<script>// Studyloom clock: the focus timer as a 3D clock of white blocks, drawn in text cells in the middle of the player.
+// Each digit is a 3x5 grid of cubes. The cubes are sampled as points on their faces, lit by a soft key light plus
+// whatever light the scene adds (a campfire below, fireflies, headlights, lightning), and written into a grid of
+// character cells with a depth test. Drag it to turn it; on its own it sways and floats slowly.
+//
+// Each scene also plays with the clock: snow and sand settle on the tops of the digits, rain splashes off them and
+// drips from their bottom edges, embers and bubbles slide round them, the pond and the tide reflect them.
+// When a focus round ends (or a break ends) the clock scatters into something from the scene (embers, leaves,
+// raindrops, bubbles...) and reforms as the new time. During a break it is tinted with the scene's colour and
+// breathes slowly: in for four seconds, out for four.
+//
+//   const k = Clock.create(canvas)
+//   k.resize(W, H, dpr)
+//   k.setScene(id)
+//   k.draw(dt, t, { text: '25:00', mode: 'idle' | 'focus' | 'break', paused, playing })
+//   k.hitTest(x, y) / k.grab(x, y) / k.dragTo(x, y) / k.release() → { click }
+//   k.breathIn() → true while the break's breathing guide says "breathe in"
+//   k.bottom() → the y (px) just below the clock, for the controls under it
+'use strict';
+const Clock = (() => {
+  const GL = {
+    '0': ['###', '# #', '# #', '# #', '###'], '1': [' # ', '## ', ' # ', ' # ', '###'], '2': ['###', '  #', '###', '#  ', '###'],
+    '3': ['###', '  #', '###', '  #', '###'], '4': ['# #', '# #', '###', '  #', '  #'], '5': ['###', '#  ', '###', '  #', '###'],
+    '6': ['###', '#  ', '###', '# #', '###'], '7': ['###', '  #', ' # ', ' # ', ' # '], '8': ['###', '# #', '###', '# #', '###'],
+    '9': ['###', '# #', '###', '  #', '###'], ':': [' ', '#', ' ', '#', ' '],
+  };
+  const TAU = Math.PI * 2, PI = Math.PI, K2 = 40, D = 1.2, HZ = D / 2, CY = 2.5, BLOCK = 0x2588;
+  const cl = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
+  const sm = (a, b, x) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+  const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  const rr = (a, b) => a + (b - a) * Math.random();
+  const pick = (s) => s[Math.floor(Math.random() * s.length)];
+  const R5 = () => [Math.random(), Math.random(), Math.random(), Math.random(), Math.random()];
+  const flick = (t) => 0.75 + 0.25 * Math.sin(t * 9) * Math.sin(t * 5.3 + 1);
+  const KEY = (() => { const v = [-0.35, 0.6, -0.72], m = Math.hypot(...v); return v.map((x) => x / m); })();
+  const WHITE = [236, 240, 247];
+  const L = (x, y, z, c, k, f) => ({ x, y, z, c, k, f });
+  const sin = Math.sin, cos = Math.cos;
+
+  // ── what each scene does to the clock while it sits there ──
+  // dim: how bright the white is in this scene; cool: a tint on it; lights(t, S): coloured point lights in clock
+  // units (x across, y up, z away from you; the clock is 19 x 5 x 1.2 round the origin); sweep: a band of light
+  // (amt > 0) or shadow (amt < 0) moving across; flash: a white flash 0..1; fall / rise / float / streak:
+  // particles; reflect: mirror the clock below it, tinted; special: anything else.
+  const FX = {
+    study: { dim: 0.8, lights: () => [L(9, 5, -5, [255, 185, 105], 1.4, 0.012)],
+      float: { n: 22, ch: '·.', col: [235, 195, 140], spd: 0.22, area: [15, 7, 3] } },
+    rain: { dim: 0.72, cool: [0.82, 0.88, 1],
+      fall: { n: 120, vy: [0.28, 0.4], wind: -0.015, ch: '|', col: [122, 150, 190], splash: 1, drips: 1 },
+      sweep: (t) => ({ x: -22 + ((t / 7) % 1) * 44, w: 2.2, amt: 0.45, col: [255, 228, 170] }) },
+    campfire: { dim: 0.48, lights: (t) => [L(0, -6.5, -2.5, [255, 140, 55], 3 * flick(t), 0.1)],
+      rise: { n: 60, vy: [0.035, 0.075], ch: '•·', col: [255, 200, 90], col2: [160, 40, 20], life: [140, 220], deflect: 1, from: { y: -7, xr: 9, z: [-2, 0.5] } },
+      float: { n: 6, ch: '•', col: [220, 255, 140], spd: 0.5, area: [11, 4, 2.5], glow: 2.4, gf: 0.7 } },
+    drive: { dim: 0.6, lights: () => [L(-10, 3, -3, [255, 79, 154], 1.6, 0.02), L(10, -2, -3, [90, 200, 255], 1.3, 0.02)],
+      sweep: (t) => ({ x: 18 - ((t / 1.8) % 1) * 36, w: 1.6, amt: 0.5, col: [255, 140, 210] }),
+      streak: { n: 26, ch: '-', col: [255, 110, 190], vx: [-0.5, -0.9], z: [2, 6] } },
+    train: { dim: 0.85, lights: () => [L(-11, 2, -4, [255, 165, 105], 1.5, 0.012)],
+      sweep: (t) => ({ x: 22 - ((t / 3.2) % 1) * 44, w: 1.1, amt: -0.6 }) },
+    tide: { dim: 0.72, cool: [0.85, 0.9, 1], lights: () => [L(7, 9, -3, [150, 185, 235], 1.6, 0.01)], reflect: [0.55, 0.75, 1.05] },
+    grove: { dim: 0.82, fall: { n: 18, vy: [0.02, 0.04], wind: 0.01, sway: 1.4, ch: '~`\'', col: [[200, 190, 120], [110, 165, 90], [150, 180, 90]], settle: 1, cap: 0.18, melt: 0.0025, pile: [130, 170, 95] } },
+    peaks: { dim: 0.85, cool: [0.92, 0.94, 1], lights: () => [L(-7, 9, -3, [200, 205, 240], 1.0, 0.01)],
+      fall: { n: 170, vy: [0.02, 0.05], wind: 0.004, sway: 0.6, ch: '·', col: [225, 225, 240], settle: 1, cap: 0.45, melt: 0.0002, pile: [240, 242, 250] } },
+    orbit: { dim: 0.5, float: { n: 4, ch: '@', col: [150, 130, 255], spd: 0.12, area: [12, 6, 3], glow: 4, gf: 0.12, big: 1 } },
+    city: { dim: 0.62, cool: [0.9, 0.92, 1],
+      lights: (t) => [L(((t * 2.2) % 44) - 22, -5.5, -2, [255, 190, 90], 1.6, 0.08), L(22 - ((t * 1.7 + 17) % 44), -5.8, -2, [255, 70, 60], 1.3, 0.08)],
+      special: (t, dt, S, put) => {
+        if (S.px == null || S.px > 26) S.px = -26 - rr(0, 30);
+        S.px += 1.2 * dt;
+        const on = sin(t * 5) > 0.55;
+        put(S.px, 7.2, 6, on ? 255 : 150, on ? 80 : 150, on ? 80 : 160, on ? 0x2022 : 0x2e);
+      } },
+    dunes: { dim: 0.8, lights: () => [L(11, 1, -4, [255, 160, 90], 1.4, 0.012)],
+      fall: { n: 110, vy: [0.004, 0.012], wind: 0.14, sway: 0.2, ch: '.,', col: [244, 170, 100], settle: 1, cap: 0.3, melt: 0.0004, pile: [240, 175, 105], fromLeft: 1 } },
+    deep: { dim: 0.55, cool: [0.6, 0.85, 1], lights: (t) => [L(sin(t * 0.3) * 8, 7, -2, [76, 201, 240], 2, 0.03)],
+      rise: { n: 36, vy: [0.02, 0.05], sway: 0.5, ch: 'o°.', col: [150, 220, 250], col2: [90, 160, 210], life: [200, 320], deflect: 1, from: { y: -7, xr: 11, z: [-1.5, 0.5] } } },
+    aurora: { dim: 0.55, lights: (t) => [L(sin(t * 0.21) * 9, 7, -1, [77, 255, 176], 2.2, 0.03), L(sin(t * 0.17 + 2) * 9, 7.5, -1, [90, 140, 255], 1.8, 0.03)],
+      float: { n: 14, ch: '*', col: [200, 255, 235], spd: 0.05, area: [15, 7, 3], twinkle: 1 } },
+    cafe: { dim: 0.78, lights: (t) => [L(8, -4, -3, [255, 190, 110], 1.8 * flick(t * 0.6), 0.02)],
+      rise: { n: 16, vy: [0.015, 0.03], sway: 1.2, ch: '~()', col: [255, 225, 190], col2: [120, 100, 90], life: [200, 300], from: { y: -6, xr: 8, z: [-2, -1] } },
+      fall: { n: 40, vy: [0.1, 0.16], wind: 0, ch: '|', col: [110, 95, 80], z: [4, 6] } },
+    zen: { dim: 0.88, reflect: [0.85, 0.7, 0.85], fall: { n: 12, vy: [0.015, 0.03], wind: 0.006, sway: 1.2, ch: '*', col: [228, 143, 165], settle: 1, cap: 0.15, melt: 0.003, pile: [235, 160, 180] } },
+    lighthouse: { dim: 0.55, cool: [0.85, 0.9, 1],
+      fall: { n: 150, vy: [0.35, 0.5], wind: -0.12, ch: '/', col: [130, 150, 180], splash: 1 },
+      sweep: (t) => ({ x: -22 + ((t / 8) % 1) * 44, w: 2.8, amt: 0.6, col: [255, 233, 168] }),
+      flash: (t, S) => {
+        if (S.next == null) S.next = t + rr(4, 9);
+        if (t > S.next) { S.st = t; S.next = t + rr(7, 15); }
+        const a = t - (S.st == null ? -9 : S.st);
+        return a < 0.6 ? Math.exp(-a * 6) * (sin(a * 40) > -0.3 ? 1 : 0.2) * 0.9 : 0;
+      } },
+  };
+
+  // ── the break transition of each scene: the clock scatters into the scene and reforms as the new time ──
+  // out(q, r, c) → offset of a cube or bit as it leaves (q 0 → 1); in(q, r, c) → as it arrives (default: out run
+  // backwards). st: who goes first, [leaving, arriving] (1 left first, -1 right first, 0 at random).
+  const orb = (c, q, tw, R, sx, sy) => { const a0 = Math.atan2(c.y, c.x / sx), r0 = Math.hypot(c.x / sx, c.y), a = a0 + q * tw, rad = r0 + (R - r0) * Math.min(1, q * 1.6); return [cos(a) * rad * sx - c.x, sin(a) * rad * sy - c.y, 0]; };
+  const TX = {
+    study: { ac: [232, 169, 91], ac2: [150, 100, 55], ch: '=~-', st: [0, 0], out: (q, r) => [q * (5 + 4 * r[0]), q * (1.5 + 2.5 * r[1]) + sin(q * 6 + r[2] * 6) * 0.8 * q, -q * 2 * r[3]] },
+    rain: { ac: [122, 162, 201], ac2: [70, 95, 125], ch: '|:.', st: [0, 0], out: (q, r) => [(r[0] - 0.5) * q * 1.5, -q * q * 12, 0], in: (q, r) => { const u = 1 - q; return [(r[0] - 0.5) * u * 1.5, u * u * 12 * (0.7 + r[1] * 0.6), 0]; } },
+    campfire: { ac: [255, 138, 61], ac2: [170, 45, 25], ch: '•*·', st: [0, 0], out: (q, r) => [sin(q * 5 + r[1] * 6) * 1.5 * q + (r[2] - 0.5) * 2 * q, q * (7 + 5 * r[0]), -q * r[3] * 2], in: (q, r) => { const a = r[0] * 6.28 + (1 - q) * 3, rad = (1 - q) * 8; return [cos(a) * rad * 1.6, sin(a) * rad * 0.8, 0]; } },
+    drive: { ac: [255, 79, 154], ac2: [140, 40, 120], ch: '-=_', st: [0, 0], out: (q, r) => [(r[0] - 0.5) * q * 2, q * 1.5, q * q * 70], in: (q, r) => { const u = 1 - q; return [(r[0] - 0.5) * u * 2, u * 1.5, u * u * 70]; } },
+    train: { ac: [224, 122, 95], ac2: [120, 90, 110], ch: '-·=', st: [1, -1], out: (q, r) => [-q * q * (14 + 6 * r[0]), sin(q * 9 + r[1] * 6) * 0.25, 0], in: (q, r) => { const u = 1 - q; return [u * u * (14 + 6 * r[0]), sin(u * 9 + r[1] * 6) * 0.25, 0]; } },
+    tide: { ac: [143, 184, 222], ac2: [70, 100, 140], ch: '~-.', st: [1, 1], out: (q, r) => [q * 12 * (0.8 + 0.4 * r[0]), sin(q * PI) * (1.5 + 1.5 * r[1]), 0], in: (q, r) => { const u = 1 - q; return [-u * 12 * (0.8 + 0.4 * r[0]), sin(u * PI) * (1 + r[1]), 0]; } },
+    grove: { ac: [232, 213, 158], ac2: [110, 160, 90], ch: '~`\'', st: [0, 0], out: (q, r) => [sin(q * 8 + r[0] * 6) * 1.5 * q + q * 3 * (r[1] - 0.3), -q * 7, sin(q * 5 + r[2] * 6) * q], in: (q, r) => { const u = 1 - q; return [-u * 10, u * 4 + sin(u * 8 + r[0] * 6) * 0.8, 0]; } },
+    peaks: { ac: [217, 200, 216], ac2: [140, 140, 170], ch: '*·+', st: [-1, 0], out: (q, r) => [q * 12 * (0.6 + r[0]) + sin(q * 10 + r[1] * 6) * 0.8 * q, sin(q * 4 + r[2] * 6) * 1.5 * q, 0], in: (q, r) => { const u = 1 - q; return [sin(u * 6 + r[0] * 6) * 2 * u, u * 8, 0]; } },
+    orbit: { ac: [124, 108, 255], ac2: [200, 170, 255], ch: '●o○', st: [0, 0], dur: 4.4, out: (q, r) => [sin(q * 3 + r[1] * 6) * 1.6 * q, q * 6 * (0.5 + r[0]), -q * r[2] * 2] },
+    city: { ac: [255, 184, 77], ac2: [180, 120, 50], ch: '▪·', st: [0, 0], tw: 1, out: (q, r, c) => { const tx = Math.round((r[0] - 0.5) * 22), ty = Math.round(r[1] * 7 - 2); return [(tx - c.x) * q, (ty - c.y) * q, q * 7]; } },
+    dunes: { ac: [244, 162, 89], ac2: [150, 80, 90], ch: '.,:', st: [-1, 1], out: (q, r) => [q * (10 + 6 * r[0]), -q * 0.6 + sin(q * 6 + r[1] * 6) * 0.4 * q, 0], in: (q, r) => { const u = 1 - q; return [-u * (10 + 6 * r[0]), u * 1.2 + sin(u * 6 + r[1] * 6) * 0.4 * u, 0]; } },
+    deep: { ac: [76, 201, 240], ac2: [40, 110, 150], ch: 'o°.', st: [0, 0], out: (q, r) => [sin(q * 7 + r[0] * 6) * 0.6 * q, q * q * 9 * (0.7 + r[1] * 0.6), 0], in: (q, r) => { const u = 1 - q; return [sin(u * 7 + r[0] * 6) * 0.6 * u, -u * 9 * (0.7 + r[1] * 0.6), 0]; } },
+    aurora: { ac: [77, 255, 176], ac2: [60, 120, 200], ch: '|/\\', st: [0, 0], out: (q, r, c) => orb(c, q, 2.5 + r[0], 8 + 3 * r[1], 2, 1) },
+    cafe: { ac: [255, 204, 128], ac2: [160, 120, 80], ch: '~()', st: [0, 0], out: (q, r) => [sin(q * 5 + r[0] * 6) * (0.3 + q * 1.3), q * 7 * (0.7 + 0.6 * r[1]), 0] },
+    zen: { ac: [228, 143, 165], ac2: [230, 160, 90], ch: '*@o', st: [0, 0], out: (q, r, c) => orb(c, q, 4 * (0.8 + 0.4 * r[0]), 5.5, 1.8, 0.75), in: (q, r, c) => orb(c, 1 - q, -4 * (0.8 + 0.4 * r[0]), 5.5, 1.8, 0.75) },
+    lighthouse: { ac: [255, 233, 168], ac2: [120, 140, 170], ch: '·/,', st: [-1, 0], flash: 1, out: (q, r) => [-q * q * 14 * (0.6 + 0.8 * r[0]), q * 3 * r[1] - q * q * 1.5, 0], in: (q) => { const u = 1 - q; return [u * 6, u * 10, 0]; } },
+  };
+
+  function layout(txt) {
+    const raw = [], on = new Map(); let gx = 0;
+    for (const ch of txt) {
+      const g = GL[ch]; if (!g) continue;
+      const w = g[0].length;
+      for (let r = 0; r < 5; r++) for (let i = 0; i < w; i++) if (g[r][i] !== ' ') raw.push([gx + i, r, ch === ':' ? 1 : 0]);
+      gx += w + 1;
+    }
+    const cx = (gx - 1) / 2, width = Math.max(1, gx - 1);
+    const cells = raw.map(([c, r, col]) => { on.set(c + ',' + r, col); return { x: c - cx + 0.5, y: CY - r - 0.5, col, c, r, n: width > 1 ? c / (width - 1) : 0.5 }; });
+    const bottoms = cells.filter((q) => !on.has(q.c + ',' + (q.r + 1)));
+    return { cells, on, cx, width, bottoms };
+  }
+
+  function create(canvas) {
+    const ctx = canvas.getContext('2d');
+    let CW = 0, CH = 0, fs = 12, cw = 7, line = 14, cols = 0, rows = 0, font = '', unitPx = 40, ns = 8, ox = 0, oy = 0;
+    let zb = null, Rb = null, Gb = null, Bb = null, Cb = null, dr0 = 0, dr1 = -1, dc0 = 0, dc1 = -1;
+    let yaw = 0, pitch = 0.08, dragging = false, lx = 0, ly = 0, moved = 0;
+    let text = '25:00', mode = 'idle', lay = layout(text), pts = new Float32Array(0), np = 0, TT = new Float32Array(0), nT = 0;
+    let tr = null, piles = new Map(), parts = [], sceneId = 'study', fx = FX.study, S = {}, t = 0, breathT0 = 0, inhale = true, dripT = 0;
+    let hit = { x0: 0, y0: 0, x1: -1, y1: -1 }, U = 40;
+
+    function resize(w, h, d) {
+      CW = w; CH = h;
+      canvas.width = Math.round(w * d); canvas.height = Math.round(h * d);
+      ctx.setTransform(d, 0, 0, d, 0, 0);
+      unitPx = Math.max(12, Math.min((w * 0.44) / 19, (h * 0.24) / 5));
+      fs = Math.max(7, Math.min(14, Math.round(unitPx * 0.2)));
+      font = `700 ${fs}px ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace`;
+      ctx.font = font; cw = ctx.measureText('M').width || fs * 0.6; line = Math.round(fs * 1.15);
+      cols = Math.ceil(w / cw) + 1; rows = Math.ceil(h / line) + 1;
+      const n = cols * rows;
+      zb = new Float32Array(n); Rb = new Float32Array(n); Gb = new Float32Array(n); Bb = new Float32Array(n); Cb = new Uint16Array(n);
+      ns = Math.max(5, Math.min(22, Math.ceil(Math.max(unitPx / cw, unitPx / line) * 1.35)));
+      ox = w / 2; oy = h * 0.42;
+      build(); buildT();
+    }
+
+    // the clock as points on the visible faces of its cubes (faces between two cubes are left out)
+    function build() {
+      lay = layout(text);
+      const on = lay.on, has = (c, r) => on.has(c + ',' + r);
+      const s = 1 / (ns - 1), nd = Math.max(3, Math.ceil(D * ns)), sz = D / (nd - 1), a = [];
+      for (const q of lay.cells) {
+        const x0 = q.x - 0.5, y0 = q.y + 0.5, col = q.col;
+        for (let i = 0; i < ns; i++) for (let j = 0; j < ns; j++) {
+          const u = i * s, v = j * s;
+          a.push(x0 + u, y0 - v, -HZ, 0, 0, -1, col, x0 + u, y0 - v, HZ, 0, 0, 1, col);
+        }
+        for (let i = 0; i < ns; i++) for (let k = 0; k < nd; k++) {
+          const u = i * s, z = -HZ + k * sz;
+          if (!has(q.c - 1, q.r)) a.push(x0, y0 - u, z, -1, 0, 0, col);
+          if (!has(q.c + 1, q.r)) a.push(x0 + 1, y0 - u, z, 1, 0, 0, col);
+          if (!has(q.c, q.r - 1)) a.push(x0 + u, y0, z, 0, 1, 0, col);
+          if (!has(q.c, q.r + 1)) a.push(x0 + u, y0 - 1, z, 0, -1, 0, col);
+        }
+      }
+      pts = new Float32Array(a); np = a.length / 7;
+    }
+    // one whole cube, centred on the origin, for the transitions (the cubes come apart, so every face shows)
+    function buildT() {
+      const n = Math.max(4, Math.round(ns * 0.75)), s = 1 / (n - 1), a = [];
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        const u = i * s - 0.5, v = j * s - 0.5, w = v * 2 * HZ;
+        a.push(u, v, -HZ, 0, 0, -1, u, v, HZ, 0, 0, 1, -0.5, u, w, -1, 0, 0, 0.5, u, w, 1, 0, 0, u, 0.5, w, 0, 1, 0, u, -0.5, w, 0, -1, 0);
+      }
+      TT = new Float32Array(a); nT = a.length / 6;
+    }
+
+    function cellOn(x, y, z) {
+      if (z < -HZ || z > HZ) return null;
+      const c = Math.floor(x + lay.cx), r = Math.floor(CY - y);
+      return lay.on.has(c + ',' + r) ? [c, r] : null;
+    }
+    const breakTint = () => mix(WHITE, (TX[sceneId] || TX.study).ac, 0.45);
+    const edge = (x, y) => sm(23, 16, Math.abs(x)) * sm(11.5, 8.5, Math.abs(y));
+
+    function setScene(id) {
+      sceneId = FX[id] ? id : 'study'; fx = FX[sceneId]; S = {}; piles.clear(); parts = [];
+      const add = (kind, P, k) => { for (let i = 0; i < (P.n || 0); i++) parts.push(spawn({ kind, P }, true)); };
+      if (fx.fall) add('fall', fx.fall); if (fx.rise) add('rise', fx.rise); if (fx.float) add('float', fx.float); if (fx.streak) add('streak', fx.streak);
+    }
+    function spawn(p, first) {
+      const P = p.P;
+      p.ph = rr(0, TAU); p.col = Array.isArray(P.col[0]) ? pick(P.col) : P.col; p.ch = pick(P.ch).charCodeAt(0);
+      const z = P.z || [-3, 2];
+      if (p.kind === 'fall') {
+        if (P.fromLeft) { p.x = first ? rr(-22, 22) : rr(-24, -18); p.y = rr(-5, 8); }
+        else { p.x = rr(-22, 22); p.y = first ? rr(-10, 11) : rr(10, 13); }
+        p.z = rr(z[0], z[1]); p.vy = rr(P.vy[0], P.vy[1]);
+      } else if (p.kind === 'rise') {
+        const F = P.from; p.x = rr(-F.xr, F.xr); p.y = F.y + rr(-1, 0) + (first ? rr(0, 14) : 0); p.z = rr(F.z[0], F.z[1]);
+        p.vx = 0; p.vy = rr(P.vy[0], P.vy[1]); p.max = p.life = rr(P.life[0], P.life[1]); if (first) p.life *= Math.random();
+      } else if (p.kind === 'float') {
+        p.a = rr(0.6, 1.4); p.b = rr(0.6, 1.4); p.c = rr(0.6, 1.4); p.p1 = rr(0, TAU); p.p2 = rr(0, TAU); p.p3 = rr(0, TAU); p.gp = rr(0, TAU);
+      } else if (p.kind === 'streak') {
+        p.x = first ? rr(-24, 24) : rr(24, 30); p.y = rr(-7, 7); p.z = rr(z[0], z[1]); p.vx = rr(P.vx[0], P.vx[1]);
+      }
+      return p;
+    }
+
+    function startTr(a, b, txt) {
+      const X = TX[sceneId] || TX.study;
+      const prep = (cells) => cells.map((c) => ({ ...c, rnd: R5(), ps: [0, 1, 2, 3].map(() => ({ r: R5(), j: [rr(-0.35, 0.35), rr(-0.35, 0.35), rr(-0.35, 0.35)], ch: pick(X.ch).charCodeAt(0) })) }));
+      tr = { from: prep(lay.cells), to: prep(layout(txt).cells), t0: t, dur: X.dur || 3.6, fm: a, tm: b, X };
+      piles.clear();
+      for (const p of parts) if (p.kind === 'drip' || p.kind === 'spl' || p.tmp) p.dead = true;
+    }
+
+    function draw(dtIn, tt, info) {
+      if (!cols) return;
+      const dt = Math.min(0.1, Math.max(0, dtIn || 0)), kf = dt * 60;
+      t = tt;
+      const m = info.mode || 'idle', txt = info.text || '25:00', paused = !!info.paused;
+      if (m !== mode) {
+        const prev = mode; mode = m;
+        if ((prev === 'focus' && m === 'break') || (prev === 'break' && m === 'focus')) startTr(prev, m, txt);
+        if (m === 'break') breathT0 = t;
+      }
+      if (txt !== text) { text = txt; if (!tr) build(); }
+      if (!dragging) {
+        const k = 1 - Math.exp(-dt / 2.2);
+        yaw += (0.3 * sin(t * 0.22) - yaw) * k;
+        pitch += (0.1 * sin(t * 0.15) + 0.08 - pitch) * k;
+      }
+      const breathe = mode === 'break' && !tr && !paused;
+      const bp = (t - breathT0) / 8, wave = sin(TAU * bp - PI / 2);
+      inhale = cos(TAU * bp - PI / 2) > 0;
+      const g = breathe ? 1 + 0.04 * wave : 1;
+      const colonB = breathe ? 0.55 + 0.45 * (0.5 + 0.5 * wave) : paused ? 0.6 : 0.75 + 0.25 * sin(t * 1.2);
+      const bob = 0.12 * sin(t * 0.6);
+      U = unitPx * Math.min(1, 19 / Math.max(19, lay.width));
+      zb.fill(0); Cb.fill(0); dr0 = rows; dr1 = -1; dc0 = cols; dc1 = -1;
+      const cyw = cos(yaw), syw = sin(yaw), cp = cos(pitch), sp = sin(pitch);
+
+      const put = (x, y, z, r, gg, b, code) => {
+        y += bob;
+        const x1 = x * cyw + z * syw, z1 = -x * syw + z * cyw, y2 = y * cp - z1 * sp, zz = y * sp + z1 * cp + K2;
+        if (zz < 1) return -1;
+        const f = (U * K2) / zz, c = Math.floor((ox + x1 * f) / cw), row = Math.floor((oy - y2 * f) / line);
+        if (c < 0 || c >= cols || row < 0 || row >= rows) return -1;
+        const i = row * cols + c, o = 1 / zz;
+        if (o <= zb[i]) return -1;
+        zb[i] = o; Rb[i] = r; Gb[i] = gg; Bb[i] = b; Cb[i] = code;
+        if (row < dr0) dr0 = row; if (row > dr1) dr1 = row; if (c < dc0) dc0 = c; if (c > dc1) dc1 = c;
+        return i;
+      };
+
+      // the scene's light this frame
+      const lights = fx.lights ? fx.lights(t, S).slice() : [];
+      if (fx.float) {
+        const P = fx.float;
+        for (const p of parts) {
+          if (p.kind !== 'float') continue;
+          p.x = P.area[0] * sin(t * P.spd * p.a + p.p1); p.y = P.area[1] * sin(t * P.spd * p.b * 1.3 + p.p2);
+          p.z = -P.area[2] * 0.5 + P.area[2] * 0.5 * sin(t * P.spd * p.c + p.p3) - 0.6;
+          p.g = P.twinkle ? 0.35 + 0.65 * Math.max(0, sin(t * 3 + p.gp)) : 0.55 + 0.45 * sin(t * 1.1 + p.gp);
+          if (P.glow) lights.push(L(p.x, p.y, p.z, P.col, P.glow * p.g, P.gf));
+        }
+      }
+      const sw = fx.sweep ? fx.sweep(t, S) : null;
+      let fl = fx.flash ? fx.flash(t, S) : 0;
+      if (tr && tr.X.flash) { const ip = ((t - tr.t0) / tr.dur - 0.42) / 0.58; if (ip > 0 && ip < 0.16) fl = Math.max(fl, (1 - ip / 0.16) * (0.6 + 0.4 * sin(ip * 120))); }
+      const dim = (fx.dim || 0.8) * (paused ? 0.7 : 1), cool = fx.cool || [1, 1, 1];
+
+      const shade = (x, y, z, nx, ny, nz, tint, br, colon) => {
+        const vx = nx * cyw + nz * syw, vz1 = -nx * syw + nz * cyw, vy = ny * cp - vz1 * sp, vz = ny * sp + vz1 * cp;
+        if (vz > 0.15) return;
+        const key = cl(vx * KEY[0] + vy * KEY[1] + vz * KEY[2]);
+        let b = (0.36 + 0.64 * key) * dim * br; if (colon) b *= colonB;
+        let r = tint[0] * b * cool[0], gg = tint[1] * b * cool[1], bl = tint[2] * b * cool[2];
+        for (let k = 0; k < lights.length; k++) {
+          const Lt = lights[k], dx = Lt.x - x, dy = Lt.y - y, dz = Lt.z - z, d2 = dx * dx + dy * dy + dz * dz;
+          const nd = (nx * dx + ny * dy + nz * dz) / Math.sqrt(d2 || 1);
+          if (nd > 0) { const w = ((Lt.k * nd) / (1 + d2 * Lt.f)) * br; r += Lt.c[0] * w; gg += Lt.c[1] * w; bl += Lt.c[2] * w; }
+        }
+        if (sw) {
+          const band = Math.exp(-(((x - sw.x) / sw.w) ** 2));
+          if (sw.amt > 0) { const w = sw.amt * band * (0.4 + 0.6 * Math.max(0, -vz)) * br; r += sw.col[0] * w; gg += sw.col[1] * w; bl += sw.col[2] * w; }
+          else { const k = 1 + sw.amt * band; r *= k; gg *= k; bl *= k; }
+        }
+        if (fl > 0) { const w = fl * (0.5 + 0.5 * key) * br; r += 215 * w; gg += 225 * w; bl += 245 * w; }
+        put(x * g, y * g, z * g, r, gg, bl, BLOCK);
+      };
+      const cube = (c, o, rx, s, br, tint) => {
+        if (s < 0.02 || br < 0.02) return;
+        const cr = cos(rx), sr = sin(rx), colon = c.col > 0;
+        for (let i = 0; i < nT; i++) {
+          const k = i * 6, x = TT[k] * s, y = TT[k + 1] * s, z = TT[k + 2] * s;
+          shade(c.x + o[0] + x, c.y + o[1] + y * cr - z * sr, o[2] + y * sr + z * cr, TT[k + 3], TT[k + 4] * cr - TT[k + 5] * sr, TT[k + 4] * sr + TT[k + 5] * cr, tint, br, colon);
+        }
+      };
+
+      // the clock
+      if (!tr) {
+        const tint = mode === 'break' ? breakTint() : WHITE;
+        for (let i = 0; i < np; i++) { const o = i * 7; shade(pts[o], pts[o + 1], pts[o + 2], pts[o + 3], pts[o + 4], pts[o + 5], tint, 1, pts[o + 6] > 0); }
+      } else {
+        const X = tr.X, P = cl((t - tr.t0) / tr.dur), op = P / 0.55, ip = (P - 0.42) / 0.58;
+        const tf = tr.fm === 'break' ? breakTint() : WHITE, tt2 = tr.tm === 'break' ? breakTint() : WHITE;
+        const inF = X.in || ((q, r, c) => X.out(1 - q, r, c));
+        const dl = (st, c) => (st === 1 ? c.n : st === -1 ? 1 - c.n : c.rnd[4]);
+        const bit = (c, p, po, j, col, b) => {
+          if (b < 0.03) return;
+          let bb = b; if (X.tw) bb *= 0.6 + 0.4 * sin(t * 8 + p.r[2] * 20);
+          put(c.x + po[0] + p.j[0] * j, c.y + po[1] + p.j[1] * j, po[2] + p.j[2] * j, col[0] * bb, col[1] * bb, col[2] * bb, p.ch);
+        };
+        for (const c of tr.from) {
+          const lq = cl((op - dl(X.st[0], c) * 0.3) / 0.7); if (lq >= 1) continue;
+          const q = ease(lq), o = X.out(q, c.rnd, c);
+          if (lq < 0.35) cube(c, o, (c.rnd[2] - 0.5) * q * 3, 1 - (lq / 0.35) * 0.75, 1, tf);
+          if (lq > 0.12) { const b = sm(0.12, 0.3, lq) * (1 - sm(0.65, 1, lq)), col = mix(X.ac, X.ac2, lq), j = 1 + lq * 1.5; for (const p of c.ps) bit(c, p, X.out(q, p.r, c), j, col, b); }
+        }
+        for (const c of tr.to) {
+          const lq = cl((ip - dl(X.st[1], c) * 0.3) / 0.7); if (lq <= 0) continue;
+          const q = ease(lq), o = inF(q, c.rnd, c);
+          if (lq > 0.62) cube(c, o, (c.rnd[2] - 0.5) * (1 - q) * 3, 0.25 + 0.75 * sm(0.62, 1, lq), 0.5 + 0.5 * sm(0.62, 1, lq), tt2);
+          if (lq < 0.92) { const b = sm(0, 0.25, lq) * (1 - sm(0.72, 0.92, lq)), col = mix(X.ac2, X.ac, lq), j = 1 + (1 - lq) * 1.5; for (const p of c.ps) bit(c, p, inF(q, p.r, c), j, col, b); }
+        }
+        if (P >= 1) { tr = null; build(); }
+      }
+      // where the clock is on screen, for grabbing it
+      if (dr1 >= dr0) hit = { x0: (dc0 - 1) * cw, y0: (dr0 - 1) * line, x1: (dc1 + 2) * cw, y1: (dr1 + 2) * line };
+
+      // snow, sand, leaves and petals lying on top of the digits
+      if (!tr && piles.size) {
+        const s = 1 / ns, pc = fx.fall ? fx.fall.pile : WHITE;
+        const up = cl(cp * KEY[1] + sp * KEY[2]), front = cl(-syw * KEY[0] + cyw * sp * KEY[1] - cyw * cp * KEY[2]);
+        const cu = mix([0, 0, 0], pc, 0.7 + 0.3 * up), cf = mix([0, 0, 0], pc, 0.55 + 0.35 * front);
+        for (const [k, arr] of piles) {
+          const [c, r] = k.split(',').map(Number), x0 = c - lay.cx, top = CY - r;
+          for (let si = 0; si < 5; si++) {
+            arr[si] = Math.max(0, arr[si] - (fx.fall ? fx.fall.melt : 0.001) * kf);
+            const h = arr[si]; if (h < 0.02) continue;
+            for (let xx = x0 + si * 0.2; xx < x0 + si * 0.2 + 0.2; xx += s) {
+              for (let z = -HZ; z <= HZ; z += s) put(xx * g, (top + h) * g, z * g, cu[0], cu[1], cu[2], BLOCK);
+              for (let yy = top; yy <= top + h; yy += s * 0.6) put(xx * g, yy * g, (-HZ - 0.01) * g, cf[0], cf[1], cf[2], BLOCK);
+            }
+          }
+        }
+      }
+
+      // the pond / the sea: the clock mirrored below itself, rippling
+      if (fx.reflect && dr1 >= dr0 && !tr) {
+        const top = dr0, base = dr1, depth = Math.min(rows - 1 - base, Math.round((base - top) * 0.85)), RF = fx.reflect;
+        for (let k = 1; k <= depth; k++) {
+          const row = base + k, src = base - k + 1, xo = Math.round(sin(row * 0.9 + t * 1.7)), fade = 0.4 * (1 - k / (depth + 1));
+          for (let c = dc0; c <= dc1; c++) {
+            const sc = c - xo; if (sc < 0 || sc >= cols) continue;
+            const si = src * cols + sc, di = row * cols + c;
+            if (!Cb[si] || Cb[di]) continue;
+            Cb[di] = Cb[si]; Rb[di] = Rb[si] * fade * RF[0]; Gb[di] = Gb[si] * fade * RF[1]; Bb[di] = Bb[si] * fade * RF[2]; zb[di] = 1e-6;
+          }
+        }
+        dr1 = Math.min(rows - 1, base + depth);
+      }
+
+      // particles
+      if (fx.fall && fx.fall.drips && !tr && lay.bottoms.length) {
+        dripT -= dt;
+        if (dripT <= 0) { dripT = rr(0.25, 0.6); const q = pick(lay.bottoms); parts.push({ kind: 'drip', x: q.x - 0.35 + rr(0, 0.7), y: q.y - 0.53, z: -HZ + 0.02, vy: 0, hang: rr(0.7, 1.3) }); }
+      }
+      const add = [];
+      for (const p of parts) {
+        if (p.dead) continue;
+        const P = p.P;
+        if (p.kind === 'fall') {
+          p.y -= p.vy * kf; p.x += ((P.wind || 0) + sin(t * 0.9 + p.ph) * 0.012 * (P.sway || 1)) * kf;
+          let gone = false;
+          if (!tr && P.settle) {
+            const c = cellOn(p.x, p.y - 0.45, p.z);
+            if (c && !lay.on.has(c[0] + ',' + (c[1] - 1))) {
+              const top = CY - c[1], k = c[0] + ',' + c[1], arr = piles.get(k) || [0, 0, 0, 0, 0], si = cl(Math.floor((p.x + lay.cx - c[0]) * 5), 0, 4);
+              if (p.y <= top + arr[si]) { if (arr[si] < P.cap) { arr[si] += P.cap * 0.2; piles.set(k, arr); } gone = true; }
+            } else if (cellOn(p.x, p.y, p.z)) gone = true;
+          } else if (!tr && P.splash) {
+            const c = cellOn(p.x, p.y, p.z);
+            if (c) {
+              if (!lay.on.has(c[0] + ',' + (c[1] - 1))) for (let n = 0; n < 2; n++) add.push({ kind: 'spl', x: p.x, y: CY - c[1] + 0.05, z: p.z, vx: (n ? 1 : -1) * rr(0.05, 0.11), vy: rr(0.06, 0.11), life: 18, col: P.col });
+              gone = true;
+            }
+          }
+          if (p.y < -12 || p.x > 25 || p.x < -25) gone = true;
+          if (gone) { if (p.tmp) p.dead = true; else spawn(p, false); continue; }
+          const e = edge(p.x, p.y) * (P.ch === '·' ? cl(0.8 - p.z * 0.12, 0.45, 1) : 1);
+          put(p.x, p.y, p.z, p.col[0] * e, p.col[1] * e, p.col[2] * e, p.ch);
+        } else if (p.kind === 'rise') {
+          p.vx += 0.003 * sin(t * 2.5 + p.ph) * (P.sway || 1) * kf; p.vx *= Math.pow(0.96, kf); p.x += p.vx * kf; p.y += p.vy * kf;
+          if (P.deflect && !tr) { const c = cellOn(p.x, p.y, p.z); if (c) { p.x -= p.vx * kf; p.y -= p.vy * kf; const xc = c[0] - lay.cx + 0.5, d = p.x < xc ? -1 : 1; p.vx += d * 0.03; p.x += d * 0.06 * kf; } }
+          p.life -= kf;
+          if (p.life <= 0 || p.y > 12) { spawn(p, false); continue; }
+          const f = p.life / p.max, col = mix(P.col2, P.col, f), e = edge(p.x, p.y) * Math.sqrt(f);
+          put(p.x, p.y, p.z, col[0] * e, col[1] * e, col[2] * e, f > 0.5 || P.ch.length < 2 ? p.ch : P.ch.charCodeAt(P.ch.length - 1));
+        } else if (p.kind === 'float') {
+          const e = p.g * edge(p.x, p.y), i = put(p.x, p.y, p.z, P.col[0] * e, P.col[1] * e, P.col[2] * e, p.ch);
+          if (i >= 0 && (P.glow || P.big)) for (const o of P.big ? [-1, 1, -2, 2, -cols, cols] : [-1, 1, -cols, cols]) {
+            const j = i + o; if (j < 0 || j >= Cb.length || Cb[j]) continue;
+            const h = P.big ? (Math.abs(o) === 2 ? 0.25 : 0.45) : 0.35;
+            Cb[j] = P.big ? 0x6f : 0xb7; Rb[j] = P.col[0] * e * h; Gb[j] = P.col[1] * e * h; Bb[j] = P.col[2] * e * h;
+          }
+        } else if (p.kind === 'streak') {
+          p.x += p.vx * kf; if (p.x < -26) { spawn(p, false); continue; }
+          const e = edge(p.x, p.y) * 0.8;
+          for (let k = 0; k < 3; k++) put(p.x + k * 0.35, p.y, p.z, P.col[0] * e * (1 - k * 0.3), P.col[1] * e * (1 - k * 0.3), P.col[2] * e * (1 - k * 0.3), p.ch);
+        } else if (p.kind === 'spl') {
+          p.x += p.vx * kf; p.y += p.vy * kf; p.vy -= 0.015 * kf; p.life -= kf;
+          if (p.life <= 0) { p.dead = true; continue; }
+          put(p.x, p.y, p.z, 190, 205, 225, 0xb7);
+        } else if (p.kind === 'drip') {
+          if (p.hang > 0) { p.hang -= dt; put(p.x, p.y, p.z, 200, 215, 235, p.hang < 0.35 ? 0x2022 : 0xb7); }
+          else { p.vy += 0.01 * kf; p.y -= p.vy * kf; if (p.y < -12) { p.dead = true; continue; } put(p.x, p.y, p.z, 190, 205, 230, p.vy > 0.08 ? 0x7c : 0x2022); }
+        }
+      }
+      if (add.length) parts.push(...add);
+      if (parts.length > 400 || parts.some((p) => p.dead)) parts = parts.filter((p) => !p.dead);
+      if (fx.special) fx.special(t, dt, S, (x, y, z, r, gg, b, code) => { const e = edge(x, y); put(x, y, z, r * e, gg * e, b * e, code); });
+
+      paint();
+    }
+
+    function paint() {
+      ctx.clearRect(0, 0, CW, CH);
+      // a soft shade behind it so it reads over any scene
+      ctx.save();
+      ctx.translate(ox, oy); ctx.scale(U * 13, U * 5.2);
+      const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      gr.addColorStop(0, 'rgba(0,0,0,0.5)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.3)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gr; ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
+      if (dr1 < dr0) return;
+      ctx.font = font; ctx.textBaseline = 'top';
+      const q = (v) => (v >= 255 ? 63 : v <= 0 ? 0 : v >> 2);
+      const css = (k) => `rgb(${((k >> 12) & 63) * 4 + 2},${((k >> 6) & 63) * 4 + 2},${(k & 63) * 4 + 2})`;
+      for (let r = dr0; r <= dr1; r++) {
+        const base = r * cols; let c = dc0;
+        while (c <= dc1) {
+          const i = base + c, code = Cb[i];
+          if (!code) { c++; continue; }
+          const key = (q(Rb[i]) << 12) | (q(Gb[i]) << 6) | q(Bb[i]);
+          if (key === 0) { c++; continue; }
+          const blk = code === BLOCK; let n = 1;
+          while (c + n <= dc1) {
+            const j = i + n, cj = Cb[j];
+            if (!cj || (cj === BLOCK) !== blk) break;
+            if (((q(Rb[j]) << 12) | (q(Gb[j]) << 6) | q(Bb[j])) !== key) break;
+            n++;
+          }
+          ctx.fillStyle = css(key);
+          if (blk) ctx.fillRect(c * cw, r * line, n * cw + 0.6, line - 1);
+          else { let s = ''; for (let k = 0; k < n; k++) s += String.fromCharCode(Cb[i + k]); ctx.fillText(s, c * cw, r * line); }
+          c += n;
+        }
+      }
+    }
+
+    function hitTest(x, y) { return x >= hit.x0 && x <= hit.x1 && y >= hit.y0 && y <= hit.y1; }
+    function grab(x, y) { dragging = true; lx = x; ly = y; moved = 0; }
+    function dragTo(x, y) {
+      if (!dragging) return;
+      const dx = x - lx, dy = y - ly; moved += Math.abs(dx) + Math.abs(dy);
+      yaw += (dx / unitPx) * 0.35; pitch = cl(pitch + (dy / unitPx) * 0.35, -1.1, 1.1);
+      lx = x; ly = y;
+    }
+    function release() {
+      if (!dragging) return { click: false };
+      dragging = false;
+      yaw = Math.atan2(sin(yaw), cos(yaw)); // unwind whole turns, so it eases back the short way
+      return { click: moved < 6 };
+    }
+    return {
+      resize, draw, setScene, hitTest, grab, dragTo, release,
+      dragging: () => dragging, breathIn: () => inhale, busy: () => !!tr,
+      bottom: () => oy + unitPx * CY * 1.35 + line,
+      _debug: () => ({ np, nT, parts: parts.length, piles: piles.size, cols, rows, ns, mode, tr: !!tr }),
+    };
+  }
+
+  return { create, FX, TX };
 })();
 </script>
 <script>// Studyloom ASCII mode: the whole background drawn in text characters, one picture per scene, coloured from
@@ -3165,24 +3684,39 @@ const Ascii = (() => {
   let lute = { ...current.lute, ...(store.get('lute', {})[current.id] || {}) };
   // Ambience mode: every layer goes to 0 except nature. Your lute settings are kept, so turning it off brings them back.
   let ambience = store.get('ambience', false);
+  // During a focus break the music can step aside the same way (the timer turns this on and off): only nature.
+  let breakAmb = false;
+  const natureOnly = () => ambience || breakAmb;
   const AMB_MIN = 0.6; // if nature is turned low in this scene, lift it so there is something to hear
-  const mixOf = (l) => ambience ? { piano: 0, synth: 0, beats: 0, bass: 0, nature: l.nature || 0 } : l;
-  const liftNature = () => { if (ambience && (lute.nature || 0) < AMB_MIN) lute.nature = AMB_MIN; };
+  const mixOf = (l) => natureOnly() ? { piano: 0, synth: 0, beats: 0, bass: 0, nature: l.nature || 0 } : l;
+  const liftNature = () => { if (natureOnly() && (lute.nature || 0) < AMB_MIN) lute.nature = AMB_MIN; };
   liftNature();
   Engine.setScene(current, mixOf(lute));
 
   // ---------- the picture: all text, and also what you click and drag ----------
   const stage = $('ascii'), zoneL = $('zoneL'), zoneR = $('zoneR');
   const guitar = Guitar.create($('guitar'));
+  const clock = Clock.create($('clock3d'));
   const ascii = Ascii.create($('ascii'));
   ascii.setScene(current.id);
-  let showGuitar = store.get('guitar', true);
-  $('guitar').classList.toggle('off', !showGuitar);
+  clock.setScene(current.id);
+  // the middle of the player shows the focus clock or the guitar (G switches)
+  let center = store.get('center', 'clock');
+  let showGuitar = center === 'guitar';
+  function applyCenter() {
+    showGuitar = center === 'guitar';
+    $('guitar').classList.toggle('off', !showGuitar);
+    $('clock3d').classList.toggle('off', center !== 'clock');
+    $('clockUi').classList.toggle('off', center !== 'clock');
+  }
+  applyCenter();
   let W = 0, H = 0, dpr = 1;
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     W = innerWidth; H = innerHeight;
     guitar.resize(W, H, dpr);
+    clock.resize(W, H, dpr);
+    $('clockUi').style.top = Math.round(Math.min(H - 150, clock.bottom())) + 'px';
     ascii.resize(W, H, dpr);
     sizeLute();
   }
@@ -3197,7 +3731,7 @@ const Ascii = (() => {
   let winHidden = false, winFocused = true, onBattery = false;
   const canSee = () => !document.hidden && !winHidden;
   function fps() {
-    if (drag != null || $('picker').classList.contains('open') || guitar.dragging()) return 60;
+    if (drag != null || $('picker').classList.contains('open') || guitar.dragging() || clock.dragging() || clock.busy()) return 60;
     let f = onBattery ? 24 : 30;
     if (!winFocused) f = Math.min(f, 20);
     if (!Engine.isPlaying()) f = Math.min(f, 15);
@@ -3225,7 +3759,30 @@ const Ascii = (() => {
       if (p.accent !== accent) { accent = p.accent; document.documentElement.style.setProperty('--accent', accent); }
     }
     if (showGuitar) guitar.draw(dt, T, Engine.signals(), Engine.isPlaying());
+    if (center === 'clock') drawClock(dt);
     drawLute(dt);
+  }
+
+  // ---------- the focus clock ----------
+  let lastLabel = '';
+  function drawClock(dt) {
+    const F = window.SL && window.SL.focus;
+    const st = F ? F.state() : { phase: 'idle', running: false, round: 0, mode: 'pomo', every: 4 };
+    const brk = st.phase === 'short' || st.phase === 'long';
+    clock.draw(dt, T, { text: F ? F.text() : '25:00', mode: st.phase === 'idle' ? 'idle' : brk ? 'break' : 'focus', paused: st.phase !== 'idle' && !st.running, playing: Engine.isPlaying() });
+    let lbl;
+    if (clock.busy()) lbl = brk ? 'round done · nice work' : 'back to focus';
+    else if (st.phase === 'idle') lbl = st.mode === 'pomo' ? 'ready to focus · click the clock to start' : 'timer ready · click the clock to start';
+    else if (!st.running) lbl = brk ? 'break paused' : 'paused';
+    else if (brk) lbl = (st.phase === 'long' ? 'long break' : 'break') + ' · ' + (clock.breathIn() ? 'breathe in' : 'breathe out');
+    else lbl = st.mode === 'pomo' ? `focus · round ${Math.min(st.round + 1, st.every)} of ${st.every}` : 'focus';
+    if (lbl !== lastLabel) { lastLabel = lbl; $('cLabel').textContent = lbl; }
+  }
+  function setBreakAmbience(on) {
+    if (breakAmb === on) return;
+    breakAmb = on;
+    if (natureOnly()) liftNature(); else lute = { ...current.lute, ...(store.get('lute', {})[current.id] || {}) };
+    Engine.setLevels(mixOf(lute), on ? 2.5 : 3.5);
   }
 
   // ---------- scenes ----------
@@ -3234,6 +3791,7 @@ const Ascii = (() => {
     idx = (i + S.length) % S.length;
     current = S[idx];
     ascii.setScene(current.id);
+    clock.setScene(current.id);
     lute = { ...current.lute, ...(store.get('lute', {})[current.id] || {}) };
     liftNature();
     Engine.setScene(current, mixOf(lute));
@@ -3306,7 +3864,7 @@ const Ascii = (() => {
     if (!LW) sizeLute();
     lx.clearRect(0, 0, LW, LH);
     strings.forEach((s, i) => {
-      const g = geo(i), v = lute[s.k] || 0, col = COLORS[s.k], muted = ambience && s.k !== 'nature';
+      const g = geo(i), v = lute[s.k] || 0, col = COLORS[s.k], muted = natureOnly() && s.k !== 'nature';
       lx.globalAlpha = muted ? 0.3 : 1;
       s.vib *= Math.exp(-dt * 3.5); s.phase += dt * 38;
       const disp = v * g.max + Math.sin(s.phase) * s.vib * 10;
@@ -3363,17 +3921,22 @@ const Ascii = (() => {
   const hint = (side) => { zoneL.classList.toggle('on', side < 0); zoneR.classList.toggle('on', side > 0); };
   addEventListener('pointerdown', (e) => {
     if (e.target !== stage || e.button > 0) return;
+    if (center === 'clock' && clock.hitTest(e.clientX, e.clientY)) { clock.grab(e.clientX, e.clientY); stage.setPointerCapture(e.pointerId); stage.style.cursor = 'grabbing'; press = null; return; }
     if (showGuitar && guitar.hitTest(e.clientX, e.clientY)) { guitar.grab(e.clientX, e.clientY); stage.setPointerCapture(e.pointerId); stage.style.cursor = 'grabbing'; press = null; return; }
     press = { x: e.clientX, y: e.clientY, id: e.pointerId };
   });
   addEventListener('pointermove', (e) => {
     if (guitar.dragging()) { guitar.dragTo(e.clientX, e.clientY); return; }
-    const over = e.target === stage, grab = over && showGuitar && guitar.hitTest(e.clientX, e.clientY), side = over && !grab ? edgeOf(e.clientX) : 0;
+    if (clock.dragging()) { clock.dragTo(e.clientX, e.clientY); return; }
+    const over = e.target === stage, grab = over && ((showGuitar && guitar.hitTest(e.clientX, e.clientY)) || (center === 'clock' && clock.hitTest(e.clientX, e.clientY))), side = over && !grab ? edgeOf(e.clientX) : 0;
     stage.style.cursor = grab ? 'grab' : side ? 'pointer' : '';
     hint(side);
   });
   document.addEventListener('mouseleave', () => hint(0));
-  const letGo = () => { if (guitar.dragging()) { guitar.release(); stage.style.cursor = 'grab'; } };
+  const letGo = () => {
+    if (guitar.dragging()) { guitar.release(); stage.style.cursor = 'grab'; }
+    if (clock.dragging()) { const r = clock.release(); stage.style.cursor = 'grab'; if (r.click && window.SL.focus) window.SL.focus.startPause(); }
+  };
   addEventListener('pointerup', (e) => {
     const p = press; press = null;
     if (p && e.pointerId === p.id && e.target === stage) {
@@ -3391,7 +3954,7 @@ const Ascii = (() => {
   }
   $('ambBtn').onclick = () => setAmbience(!ambience);
   $('ambBtn').classList.toggle('on', ambience);
-  function toggleGuitar() { showGuitar = !showGuitar; store.set('guitar', showGuitar); $('guitar').classList.toggle('off', !showGuitar); }
+  function toggleGuitar() { center = center === 'guitar' ? 'clock' : 'guitar'; store.set('center', center); applyCenter(); }
 
   // ---------- keys and idle ----------
   addEventListener('keydown', (e) => {
@@ -3410,10 +3973,10 @@ const Ascii = (() => {
     poke();
   });
   let idleT = 0;
-  function poke() { document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => { if (Engine.isPlaying() && !$('picker').classList.contains('open') && drag == null && !guitar.dragging() && !$('lute').matches(':hover') && !$('focus').matches(':hover') && !$('bar').matches(':hover')) document.body.classList.add('idle'); }, 4000); }
+  function poke() { document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => { if (Engine.isPlaying() && !$('picker').classList.contains('open') && drag == null && !guitar.dragging() && !clock.dragging() && !$('clockUi').matches(':hover') && !$('lute').matches(':hover') && !$('focus').matches(':hover') && !$('bar').matches(':hover')) document.body.classList.add('idle'); }, 4000); }
   addEventListener('pointermove', poke); addEventListener('pointerdown', poke);
 
-  window.SL = { start, setPlayIcon, poke, sceneId: () => current.id, store, guitarRoll: () => guitar._roll() };
+  window.SL = { start, setPlayIcon, poke, sceneId: () => current.id, store, guitarRoll: () => guitar._roll(), setBreakAmbience, center: () => center, clock, focus: null };
   $('nowName').textContent = current.name;
   $('nowSub').textContent = current.tags.join(' · ') + '  —  ' + current.blurb;
   resize(); wake();
@@ -3425,8 +3988,11 @@ const Ascii = (() => {
 const Focus = (() => {
   const $ = (id) => document.getElementById(id);
   const { store } = window.SL;
-  const DEF = { focus: 25, short: 5, long: 15, every: 4, count: 45, goal: 120, auto: true, brk: 'quiet' };
+  const DEF = { focus: 25, short: 5, long: 15, every: 4, count: 45, goal: 120, auto: true, brk: 'ambience' };
   let cfg = { ...DEF, ...store.get('focus.cfg', {}) };
+  // 1.8: breaks switch the music to ambience (nature only) by default; move everyone over once
+  if (!store.get('focus.brk18', false)) { cfg.brk = 'ambience'; store.set('focus.cfg', cfg); store.set('focus.brk18', true); }
+  const breakAmb = (on) => { if (window.SL.setBreakAmbience) window.SL.setBreakAmbience(on); };
 
   // ---- stats: { days: { 'YYYY-MM-DD': { f: focus s, p: pomodoros, l: music s } }, sessions: [...] } ----
   let stats = store.get('stats', null) || { days: {}, sessions: [] };
@@ -3468,10 +4034,11 @@ const Focus = (() => {
     phase = ph; total = left = phaseLen(ph); endAt = Date.now() + left; running = true;
     phaseFocusMs = 0; phaseStart = Date.now(); lastTick = Date.now();
     if (ph === 'focus') {
-      Engine.duck(false);
+      Engine.duck(false); breakAmb(false);
       if (pausedMusicForBreak || !Engine.isPlaying()) { pausedMusicForBreak = false; window.SL.start(); }
     } else {
-      if (cfg.brk === 'quiet') Engine.duck(true);
+      if (cfg.brk === 'ambience') { Engine.duck(false); breakAmb(true); }
+      else if (cfg.brk === 'quiet') Engine.duck(true);
       else if (cfg.brk === 'pause' && Engine.isPlaying()) { Engine.pause(3); pausedMusicForBreak = true; setTimeout(window.SL.setPlayIcon, 50); }
     }
     try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) { /* ignore */ }
@@ -3499,7 +4066,7 @@ const Focus = (() => {
       if (phase === 'long') round = 0;
       if (!skipped) { Engine.chime('focus'); notify('Break is over', 'Back to it.'); }
       if (cfg.auto) begin('focus');
-      else { phase = 'idle'; running = false; left = total = phaseLen('focus'); Engine.duck(false); render(); }
+      else { phase = 'idle'; running = false; left = total = phaseLen('focus'); Engine.duck(false); breakAmb(false); render(); }
     }
   }
 
@@ -3512,7 +4079,7 @@ const Focus = (() => {
   function reset() {
     if (phase === 'focus') recordFocus(false);
     phase = 'idle'; running = false; round = 0; left = total = phaseLen('focus');
-    Engine.duck(false);
+    Engine.duck(false); breakAmb(false);
     if (pausedMusicForBreak) { pausedMusicForBreak = false; }
     render();
   }
@@ -3525,6 +4092,8 @@ const Focus = (() => {
     if (Engine.isPlaying()) { d.l += dt / 1000; dirty = true; }
     if (running && now >= endAt) finish(false);
     else if (running) left = endAt - now;
+    // the music comes back a few seconds before the next focus round starts, so it is already there
+    if (running && (phase === 'short' || phase === 'long') && cfg.auto && left < 8000) breakAmb(false);
     save(false);
     renderClock();
   }
@@ -3546,11 +4115,31 @@ const Focus = (() => {
     $('timerLabel').textContent = lbl;
     $('timerBtn').classList.toggle('on', phase !== 'idle');
     const badge = $('timerBadge');
-    if (phase === 'idle') badge.style.display = 'none';
+    if (phase === 'idle' || window.SL.center() === 'clock') badge.style.display = 'none';
     else { badge.style.display = 'block'; badge.textContent = (phase === 'focus' ? 'Focus' : 'Break') + ' · ' + fmt(left) + (running ? '' : ' (paused)'); }
     const tf = day(today()).f, gs = cfg.goal * 60;
     $('goalTxt').textContent = `${dur(tf)} of ${dur(gs)}${tf >= gs ? ' ✓' : ''}`;
     $('goalFill').style.width = Math.min(100, (tf / gs) * 100) + '%';
+    renderClockUi();
+  }
+  // the controls under the big clock: a strip of the rounds and breaks in this set, and start / skip / reset
+  let stripKey = '';
+  function renderClockUi() {
+    const segs = [];
+    if (mode === 'pomo') for (let i = 0; i < cfg.every; i++) { segs.push('f'); segs.push(i === cfg.every - 1 ? 'l' : 's'); }
+    else segs.push('f');
+    let cur = -1;
+    if (phase === 'focus') cur = mode === 'pomo' ? 2 * round : 0;
+    else if (phase === 'short' || phase === 'long') cur = 2 * (round - 1) + 1;
+    const done = phase === 'idle' ? (mode === 'pomo' ? 2 * round : 0) : cur;
+    const k = segs.join('') + '|' + cur + '|' + done;
+    if (k !== stripKey) {
+      stripKey = k;
+      $('cStrip').innerHTML = segs.map((c, i) => `<i class="${c}${i < done ? ' done' : ''}${i === cur ? ' cur' + (c === 'f' ? '' : ' brk') : ''}"></i>`).join('');
+    }
+    $('cStart').textContent = phase === 'idle' ? 'Start focus' : running ? 'Pause' : 'Resume';
+    $('cSkip').style.display = phase === 'idle' ? 'none' : '';
+    $('cReset').style.display = phase === 'idle' && round === 0 ? 'none' : '';
   }
   function render() {
     document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
@@ -3641,11 +4230,14 @@ const Focus = (() => {
   $('fStart').onclick = startPause;
   $('fReset').onclick = reset;
   $('fSkip').onclick = () => finish(true);
+  $('cStart').onclick = startPause;
+  $('cReset').onclick = reset;
+  $('cSkip').onclick = () => finish(true);
   document.querySelectorAll('#modeSeg button').forEach((b) => (b.onclick = () => {
     if (b.dataset.mode === mode) return;
     if (phase === 'focus') recordFocus(false);
     mode = b.dataset.mode; store.set('focus.mode', mode);
-    phase = 'idle'; running = false; round = 0; left = total = phaseLen('focus'); Engine.duck(false); render();
+    phase = 'idle'; running = false; round = 0; left = total = phaseLen('focus'); Engine.duck(false); breakAmb(false); render();
   }));
   document.querySelectorAll('#focus .tab').forEach((b) => (b.onclick = () => {
     document.querySelectorAll('#focus .tab').forEach((x) => x.classList.toggle('on', x === b));
@@ -3672,6 +4264,7 @@ const Focus = (() => {
 
   bindSettings();
   left = total = phaseLen('focus');
+  window.SL.focus = { state: () => ({ phase, running, round, mode, every: cfg.every }), text: () => fmt(left), startPause };
   render();
   return { toggle, startPause, _debug: { get stats() { return stats; }, finish, state: () => ({ phase, running, round, left, mode }) } };
 })();

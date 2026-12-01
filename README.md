@@ -19,18 +19,25 @@ Sixteen hand-built scenes drawn entirely out of text characters, each one reacti
 
 </div>
 
-## What's new in 1.7.2
+## What's new in 1.8.0
 
-Calmer ambience on four scenes and a rebuilt Snowy peaks.
+The focus timer is now the centre of the app.
 
-**Sound**
-- **Café corner:** no more sharp highs. Chatter, cups and the espresso machine are now warm and muffled, cups give a soft low clink, and the rain sounds like it's behind the café window.
-- **Forest grove:** birds are lower, softer and less frequent with a little room echo; the stream is a soft babble instead of a hiss; the wind's high end is rolled off. (Zen garden shares the birds and stream, so it's softer too.)
-- **Moonlit tide:** the big waves are about 30% quieter and less bright; the quiet waves are unchanged.
-- **Train window:** realistic wheels over rail joints: the "ta-dum … ta-dum" of both bogies, a rolling rumble that swells with the carriage's sway, a faint rail hum and a rare soft squeal on curves. The cabin sound is unchanged.
+**A 3D clock in the middle**
+- The countdown is a big 3D clock made of soft white blocks, drawn in text characters like the guitar. It sways and floats slowly; drag it to turn it, click it to start or pause.
+- Under it: a strip showing the rounds and breaks in this set, what's happening now, and Start / Skip / Reset.
+- **G** switches the middle between the clock and the guitar.
 
-**Picture**
-- **Snowy peaks:** fixed a bug that drew the big mountain off-screen. It's now a layered range with a large central peak, two snowy shoulder peaks, two faint far ranges behind and dark foothills in front, each layer drifting at its own speed for depth. Moon and stars overhead; the blizzard is kept, slightly thinner, with an extra layer of gentle falling snow.
+**Each scene plays with the clock**
+- Snow (Snowy peaks), sand (Desert dusk), leaves (Forest grove) and petals (Zen garden) settle on top of the digits.
+- Rain splashes off the tops and drips from the bottom edges (Rainy evening, Stormy lighthouse, with lightning and the beam lighting the clock).
+- Campfire light flickers on it from below while embers slide round it and fireflies light up the faces they pass; bubbles slide round it in the Deep sea.
+- Moonlit tide and Zen garden reflect it in the water; headlights, streetlamps, aurora, candlelight and passing poles light or shade it in the other scenes.
+
+**Breaks**
+- When a focus round ends the clock scatters into the scene (embers, raindrops, leaves, bubbles, sand, steam, spray...) and reforms as the break time. Every scene has its own version.
+- During a break the clock takes on the scene's colour and breathes: in for four seconds, out for four.
+- The music follows the timer: breaks switch to ambience (nature sounds only), and the full mix fades back in a few seconds before the next focus round. You can change this under Timer settings.
 
 Older versions are listed on the [Releases](../../releases) page.
 
@@ -39,7 +46,7 @@ Older versions are listed on the [Releases](../../releases) page.
 - **Endless generative music** made live with Web Audio, with moods, modes and soft beats that never loop.
 - **16 animated ASCII scenes.** Every scene is drawn in text characters on a canvas, one colour family per scene.
 - **Seamless motion.** Scenes never restart or jump; clouds drift, fires crackle and fish swim.
-- **Focus timer.** A Pomodoro / countdown timer with a record of focus time kept by day.
+- **Focus timer at the centre.** A 3D clock in white blocks that reacts to every scene, scene-themed break transitions, a breathing break, and a record of focus time kept by day.
 - **A guitar in the middle of the player,** also drawn in text characters.
 - Runs offline, with no accounts and no tracking.
 
@@ -87,7 +94,7 @@ npm run dist:win        # Windows installer (run on Windows)
 ## How it works
 
 - `main.js`: the Electron shell.
-- `index.html`: the player, scenes list, music engine, guitar and focus timer, all in one file.
+- `index.html`: the player, scenes list, music engine, guitar, 3D clock and focus timer, all in one file.
 - `ascii.js`: the ASCII scene engine, which is also embedded in `index.html`. Each scene is a stack of layers with `init`, `tick` and `paint`, coloured by a per-scene theme.
 
 ## License
