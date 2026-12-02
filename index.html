@@ -1664,13 +1664,21 @@ const Hourglass = (() => {
 //   k.bottom() → the y (px) just below the clock, for the controls under it
 'use strict';
 const Clock = (() => {
+  // a 5 x 7 block font with strokes one block thick, so the digits stay light and their holes stay open
   const GL = {
-    '0': ['###', '# #', '# #', '# #', '###'], '1': [' # ', '## ', ' # ', ' # ', '###'], '2': ['###', '  #', '###', '#  ', '###'],
-    '3': ['###', '  #', '###', '  #', '###'], '4': ['# #', '# #', '###', '  #', '  #'], '5': ['###', '#  ', '###', '  #', '###'],
-    '6': ['###', '#  ', '###', '# #', '###'], '7': ['###', '  #', ' # ', ' # ', ' # '], '8': ['###', '# #', '###', '# #', '###'],
-    '9': ['###', '# #', '###', '  #', '###'], ':': [' ', '#', ' ', '#', ' '],
+    '0': [' ### ', '#   #', '#   #', '#   #', '#   #', '#   #', ' ### '],
+    '1': ['  #  ', ' ##  ', '# #  ', '  #  ', '  #  ', '  #  ', '#####'],
+    '2': [' ### ', '#   #', '    #', '   # ', '  #  ', ' #   ', '#####'],
+    '3': ['#####', '   # ', '  #  ', '   # ', '    #', '#   #', ' ### '],
+    '4': ['   # ', '  ## ', ' # # ', '#  # ', '#####', '   # ', '   # '],
+    '5': ['#####', '#    ', '#### ', '    #', '    #', '#   #', ' ### '],
+    '6': ['  ## ', ' #   ', '#    ', '#### ', '#   #', '#   #', ' ### '],
+    '7': ['#####', '    #', '   # ', '  #  ', ' #   ', ' #   ', ' #   '],
+    '8': [' ### ', '#   #', '#   #', ' ### ', '#   #', '#   #', ' ### '],
+    '9': [' ### ', '#   #', '#   #', ' ####', '    #', '   # ', ' ##  '],
+    ':': [' ', ' ', '#', ' ', '#', ' ', ' '],
   };
-  const TAU = Math.PI * 2, PI = Math.PI, K2 = 40, D = 0.75, HZ = D / 2, CY = 2.5, BLOCK = 0x2588;
+  const TAU = Math.PI * 2, PI = Math.PI, K2 = 40, D = 0.6, HZ = D / 2, CY = 3.5, BLOCK = 0x2588;
   const cl = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
   const sm = (a, b, x) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); };
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -1765,7 +1773,7 @@ const Clock = (() => {
     for (const ch of txt) {
       const g = GL[ch]; if (!g) continue;
       const w = g[0].length;
-      for (let r = 0; r < 5; r++) for (let i = 0; i < w; i++) if (g[r][i] !== ' ') raw.push([gx + i, r, ch === ':' ? 1 : 0, gi]);
+      for (let r = 0; r < g.length; r++) for (let i = 0; i < w; i++) if (g[r][i] !== ' ') raw.push([gx + i, r, ch === ':' ? 1 : 0, gi]);
       gx += w + 1; gi++;
     }
     const cx = (gx - 1) / 2, width = Math.max(1, gx - 1);
@@ -1788,7 +1796,7 @@ const Clock = (() => {
       CW = w; CH = h;
       canvas.width = Math.round(w * d); canvas.height = Math.round(h * d);
       ctx.setTransform(d, 0, 0, d, 0, 0);
-      unitPx = Math.max(12, Math.min((w * 0.44) / 19, (h * 0.24) / 5));
+      unitPx = Math.max(9, Math.min((w * 0.44) / 25, (h * 0.24) / 7)); // "25:00" is 25 x 7 blocks
       fs = Math.max(7, Math.min(14, Math.round(unitPx * 0.2)));
       font = `700 ${fs}px ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace`;
       ctx.font = font; cw = ctx.measureText('M').width || fs * 0.6; line = Math.round(fs * 1.15);
@@ -1955,7 +1963,7 @@ const Clock = (() => {
       const g = breathe ? 1 + 0.04 * wave : 1;
       const colonB = breathe ? 0.55 + 0.45 * (0.5 + 0.5 * wave) : paused ? 0.6 : 0.75 + 0.25 * sin(t * 1.2);
       const bob = 0.12 * sin(t * 0.6);
-      U = unitPx * Math.min(1, 19 / Math.max(19, lay.width));
+      U = unitPx * Math.min(1, 25 / Math.max(25, lay.width));
       zb.fill(0); Cb.fill(0); dr0 = rows; dr1 = -1; dc0 = cols; dc1 = -1;
       const cyw = cos(yaw), syw = sin(yaw), cp = cos(pitch), sp = sin(pitch);
 
@@ -2169,7 +2177,7 @@ const Clock = (() => {
       ctx.clearRect(0, 0, CW, CH);
       // a soft shade behind it so it reads over any scene
       ctx.save();
-      ctx.translate(ox, oy); ctx.scale(U * 14, U * 5.6);
+      ctx.translate(ox, oy); ctx.scale(U * 18, U * 7.6);
       const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
       gr.addColorStop(0, 'rgba(0,0,0,0.82)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.7)'); gr.addColorStop(0.8, 'rgba(0,0,0,0.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.globalAlpha = backdrop; ctx.fillStyle = gr; ctx.fillRect(-1, -1, 2, 2); ctx.globalAlpha = 1;
