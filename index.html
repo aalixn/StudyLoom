@@ -19,7 +19,7 @@
   #clockUi { position: fixed; left: 50%; top: 70%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
   #clockUi > * { transition: opacity .55s cubic-bezier(.2,.7,.2,1), transform .55s cubic-bezier(.2,.7,.2,1); }
   #clockUi > :nth-child(3) { transition-delay: .06s; } #clockUi > :nth-child(4) { transition-delay: .12s; } #clockUi > :nth-child(5) { transition-delay: .2s; }
-  #cModes { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(14,14,22,.5); border: 1px solid var(--line); pointer-events: auto; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  #cModes { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(14,14,22,.72); border: 1px solid var(--line); pointer-events: auto; }
   #cModes[hidden] { display: none; }
   #cModes button { font-size: 12px; padding: 5px 13px; border-radius: 999px; color: var(--dim); pointer-events: auto; }
   #cModes button:hover { color: var(--text); }
@@ -47,9 +47,9 @@
   #cGhost .ga[hidden], #cGhost .gb[hidden], #cGhost .gl span[hidden] { display: none; }
   #cLabel { font-size: 13px; letter-spacing: .24em; text-transform: lowercase; color: rgba(243,239,232,.78); text-shadow: 0 1px 8px rgba(0,0,0,.8); white-space: nowrap; }
   #clockUi .cBtns { display: flex; gap: 8px; pointer-events: auto; }
-  #clockUi .cBtns button { pointer-events: auto; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  #clockUi .cBtns button { pointer-events: auto; }
   #clockUi .cBtns .primary { min-width: 120px; padding: 8px 18px; font-size: 13px; }
-  #clockUi .cBtns .ghost { background: rgba(14,14,22,.35); }
+  #clockUi .cBtns .ghost { background: rgba(14,14,22,.6); }
   .ui { transition: opacity .6s ease; }
   body.idle .ui { opacity: 0; pointer-events: none; }
   body.idle { cursor: none; }
@@ -1812,11 +1812,14 @@ const Clock = (() => {
       zb = new Float32Array(n); Rb = new Float32Array(n); Gb = new Float32Array(n); Bb = new Float32Array(n); Cb = new Uint16Array(n);
       ns = Math.max(5, Math.min(22, Math.ceil(Math.max(unitPx / cw, unitPx / line) * 1.35)));
       ox = w / 2; oy = h * 0.42;
-      build(); buildT();
+      build(true); buildT();
     }
 
     // the clock as points on the visible faces of its cubes (faces between two cubes are left out)
-    function build() {
+    let builtFor = '';
+    function build(force) {
+      if (!force && builtFor === text + '|' + ns && pts.length) return; // already built for this time
+      builtFor = text + '|' + ns;
       lay = layout(text);
       const on = lay.on, has = (c, r) => on.has(c + ',' + r);
       const s = 1 / (ns - 1), nd = Math.max(3, Math.ceil(D * ns)), sz = D / (nd - 1), a = [], own = [];
@@ -2098,19 +2101,24 @@ const Clock = (() => {
         }
       }
 
-      // the pond / the sea: the clock mirrored below itself, rippling
-      if (fx.reflect && dr1 >= dr0 && !tr) {
-        const top = dr0, base = dr1, depth = Math.min(rows - 1 - base, Math.round((base - top) * 0.85)), RF = fx.reflect;
+      // the pond / the sea: the clock mirrored below itself, rippling. The waterline is fixed just under the clock
+      // (so hopping blocks and passing petals don't move it), and the reflection fades in and out with the
+      // backdrop instead of popping on when the clock has formed.
+      if (fx.reflect && dr1 >= dr0 && backdrop > 0.01) {
+        const rowOf = (y) => { const yy = y + bob, z1 = -0 * syw, y2 = yy * cp - z1 * sp, zz = yy * sp + z1 * cp + K2; return Math.floor((oy - y2 * ((U * K2) / zz)) / line); };
+        const base = Math.min(rows - 2, rowOf(-CY - 0.08)), top = rowOf(CY);
+        const depth = Math.min(rows - 1 - base, Math.round((base - top) * 0.85)), RF = fx.reflect;
         for (let k = 1; k <= depth; k++) {
-          const row = base + k, src = base - k + 1, xo = Math.round(sin(row * 0.9 + t * 1.7)), fade = 0.28 * (1 - k / (depth + 1));
+          const row = base + k, src = base - k + 1, xo = Math.round(sin(row * 0.9 + t * 1.7)), fade = 0.28 * backdrop * (1 - k / (depth + 1));
+          if (src < 0) break;
           for (let c = dc0; c <= dc1; c++) {
             const sc = c - xo; if (sc < 0 || sc >= cols) continue;
             const si = src * cols + sc, di = row * cols + c;
-            if (!Cb[si] || Cb[di]) continue;
+            if (!Cb[si] || Cb[di] || Cb[si] !== BLOCK) continue;
             Cb[di] = Cb[si]; Rb[di] = Rb[si] * fade * RF[0]; Gb[di] = Gb[si] * fade * RF[1]; Bb[di] = Bb[si] * fade * RF[2]; zb[di] = 1e-6;
           }
         }
-        dr1 = Math.min(rows - 1, base + depth);
+        dr1 = Math.max(dr1, Math.min(rows - 1, base + depth));
       }
 
       // particles
