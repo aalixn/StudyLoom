@@ -203,9 +203,9 @@
     <div><kbd>S</kbd><span>Scenes</span></div>
     <div><kbd>L</kbd><span>Lute: shape the sound</span></div>
     <div><kbd>A</kbd><span>Ambience: nature sounds only</span></div>
-    <div><kbd>T</kbd><span>Focus: bring in the clock / back to the guitar</span></div>
+    <div><kbd>T</kbd><span>Focus: bring in the clock / back to the hourglass</span></div>
     <div><kbd>P</kbd><span>Start / pause the timer</span></div>
-    <div><kbd>G</kbd><span>Switch between the clock and the guitar</span></div>
+    <div><kbd>G</kbd><span>Switch between the clock and the hourglass</span></div>
     <div><kbd>I</kbd><span>Stats and timer settings</span></div>
     <div><kbd>F</kbd><span>Fullscreen</span></div>
     <div><kbd>Click</kbd><span>the clock to start / pause; drag it to turn it</span></div>
@@ -220,7 +220,7 @@
   <button class="ic" id="scenesBtn" title="Scenes (S)"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></button>
   <button class="ic" id="luteBtn" title="Lute: shape the sound (L)"><svg viewBox="0 0 24 24"><path d="M6 3v18M10 3c3 4 3 14 0 18M14 3v18M18 3v18"/></svg></button>
   <button class="ic" id="ambBtn" title="Ambience: only the nature sounds (A)"><svg viewBox="0 0 24 24"><path d="M5 19c0-8 6-13 14-14-1 8-6 14-14 14z"/><path d="M5 19l7-7"/></svg></button>
-  <button class="ic" id="timerBtn" title="Focus: bring in the clock; press again to go back to the guitar (T)"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg><span id="timerLabel">Focus</span></button>
+  <button class="ic" id="timerBtn" title="Focus: bring in the clock; press again to go back to the hourglass (T)"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg><span id="timerLabel">Focus</span></button>
   <button class="ic" id="statsBtn" title="Stats and timer settings (I)"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V5M19 20v-6"/></svg></button>
   <div class="sep"></div>
   <svg viewBox="0 0 24 24" style="opacity:.7"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 010 7"/></svg>
@@ -1276,85 +1276,51 @@ const Scenes = (() => {
   return { list, byId: (id) => list.find((s) => s.id === id), FILTERS: ['All', 'Pulse', 'Drift', 'Piano', 'Nature', 'Beats'] };
 })();
 </script>
-<script>// Studyloom guitar: a 3D acoustic guitar drawn in text characters, in the middle of the player.
-// It is not a mesh. The guitar is a width profile along its length with a flat-sided cross-section (top, back,
-// sides). Every character cell fires a few straight rays at it, lights what they hit, and turns the average
-// brightness into a character from RAMP. Drag it to turn it; on its own it sways slowly, nods on the kick drum,
-// and its strings shiver when a note sounds.
+<script>// Studyloom hourglass: a 3D hourglass drawn in text characters, in the middle of the player.
+// It is not a mesh. Every part is a solid of revolution round the hourglass's long axis: two turned wooden caps,
+// three spindles holding them apart, and a glass made of two bulbs joined at a thin neck, with sand inside.
+// Every character cell fires a few straight rays at it, lights what they hit, and turns the average brightness
+// into a character from RAMP. The glass is see-through: only its rim and a streak of reflected light show.
+// Drag it to turn it; on its own it turns slowly, nods on the kick drum, and the falling sand sparkles when a
+// note sounds. While a focus session runs, the sand in the top bulb is the time that's left; otherwise it runs
+// out about once a minute and the hourglass flips itself over.
 //
-//   const g = Guitar.create(canvas)
+//   const g = Hourglass.create(canvas)
 //   g.resize(W, H, dpr)                    on window resize
 //   g.draw(dt, t, sig, playing)            each frame; sig = Engine.signals() = { beat, notes, energy }
 //   g.react('play' | 'pause' | 'next' | 'prev')
-//   g.hitTest(x, y) → true over the guitar (or right next to it), for grabbing
+//   g.hitTest(x, y) → true over the hourglass (or right next to it), for grabbing
 //   g.grab(x, y) / g.dragTo(x, y) / g.release()
 'use strict';
-const Guitar = (() => {
+const Hourglass = (() => {
   const RAMP = ' .,:;i+x%#'; // dark → bright; a covered cell never uses the blank
   const TAU = Math.PI * 2;
 
-  // ── the model, in body units: u along the guitar (bottom of the lower bout −1 … end of the headstock),
-  // v across, w depth (w = +d is the top / soundboard, w = −d the back)
-  const UP_C = 1.42, UP_R = 0.76, BODY_END = UP_C + UP_R; // upper bout centre and radius
-  const NECK_W = 0.15, NUT = 4.15, HEAD_END = 4.95, HEAD_W = 0.22;
-  const BODY_D = 0.24, NECK_D = 0.12, HEAD_D = 0.05; // half depths
-  const HOLE_U = 1.18, HOLE_R = 0.27, RING = 0.07;
-  const BRIDGE_U = -0.38, BRIDGE_V = 0.42;
-  const BOARD_START = 1.6;
-  const SCALE = NUT - BRIDGE_U;
-  const FRETS = [];
-  for (let n = 1; n <= 14; n++) { const f = NUT - SCALE * (1 - Math.pow(2, -n / 12)); if (f > BOARD_START) FRETS.push(f); }
-  const DOTS = [3, 5, 7, 9].map((n) => NUT - SCALE * (1 - Math.pow(2, -(n - 0.5) / 12)));
-  const PEGS = [];
-  for (let i = 0; i < 3; i++) for (const sd of [-1, 1]) PEGS.push({ u: NUT + 0.2 + 0.22 * i, v: sd * 0.12 });
-  const STRINGS = [-1, 0, 1].map((k) => ({ v0: k * 0.2, v1: k * 0.08 }));
-  const MID = (HEAD_END - 1) / 2; // the guitar's middle sits at the centre of the screen
-  const IDLE_SPIN = 0.3; // radians a second: one slow turn about every 21 seconds
-  const ANGLE = -63; // degrees: the neck points up and to the right
+  // ── the model, in body units: a along the axis (+ is the top bulb), t across the screen, z toward the viewer
+  const GH = 1.12;               // half the height of the glass (neck at a = 0, caps from |a| = GH)
+  const CT = 0.17, RC = 0.84;    // cap thickness and radius
+  const FT = 0.07, RF = 0.64;    // the foot under each cap
+  const RB = 0.5, RN = 0.05;     // the bulbs' widest radius and the neck's
+  const RP = 0.74, PR = 0.04;   // spindles: orbit radius and their own radius
+  const SPINDLES = 3;
+  const END = GH + CT + FT;      // half the whole height
+  const IDLE_SPIN = 0.3;         // radians a second
+  const ANGLE = -90;             // degrees: upright
+  const IDLE_RUN = 60;           // seconds for the sand to run out when no focus session is running
+  const FLIP = 1.5;              // seconds to turn it over
 
-  const smax = (a, b, k) => (a <= 0 ? b : b <= 0 ? a : Math.log(Math.exp(k * a) + Math.exp(k * b)) / k);
-  function W(u) {
-    if (u < -1 || u > HEAD_END) return 0;
-    if (u <= BODY_END) {
-      const lo = u <= 1 ? Math.sqrt(Math.max(0, 1 - u * u)) : 0;
-      const x = (u - UP_C) / UP_R, hi = Math.abs(x) <= 1 ? UP_R * Math.sqrt(1 - x * x) : 0;
-      const body = smax(lo, hi, 14);
-      return u > UP_C ? Math.max(body, NECK_W * 1.15) : body;
-    }
-    if (u <= NUT) return NECK_W * (1 + 0.15 * (NUT - u) / (NUT - BODY_END));
-    return HEAD_W * (1 - 0.15 * (u - NUT) / (HEAD_END - NUT));
+  // the glass profile: radius at height a. Two onion-shaped bulbs, closing to the neck at a = 0 and at the caps.
+  function R(a) {
+    const x = Math.min(1, Math.abs(a) / GH);
+    // a bulb that swells from the neck, is widest a little past halfway, and closes in again under the cap
+    const g = Math.sin(Math.PI * 0.9 * Math.pow(x, 0.8)) / Math.sin(Math.PI * 0.5);
+    return RN + (RB - RN) * Math.pow(Math.max(0, g), 1.15);
   }
-  function D(u) {
-    if (u <= BODY_END - 0.25) return BODY_D;
-    if (u <= BODY_END) return NECK_D + (BODY_D - NECK_D) * (BODY_END - u) / 0.25;
-    if (u <= NUT) return NECK_D;
-    return HEAD_D;
-  }
-  const dW = (u) => (W(u + 0.01) - W(u - 0.01)) / 0.02;
-
-  // one straight ray toward the viewer at (u, t): the nearest surface of the flat-sided cross-section
-  // |v| ≤ h, |w| ≤ d, turned by (c, s) round the long axis. v = t c + z s, w = −t s + z c; the viewer is at +z.
-  function hit(u, t, c, s) {
-    const h = W(u);
-    if (h <= 0) return null;
-    const d = D(u);
-    let lo = -Infinity, hi = Infinity, face = null;
-    if (Math.abs(s) < 1e-9) { if (Math.abs(t * c) > h) return null; }
-    else {
-      let z1 = (-h - t * c) / s, z2 = (h - t * c) / s, f2 = 'v+';
-      if (z1 > z2) { const q = z1; z1 = z2; z2 = q; f2 = 'v-'; }
-      lo = Math.max(lo, z1);
-      if (z2 < hi) { hi = z2; face = f2; }
-    }
-    if (Math.abs(c) < 1e-9) { if (Math.abs(t * s) > d) return null; }
-    else {
-      let z1 = (-d + t * s) / c, z2 = (d + t * s) / c, f2 = 'w+';
-      if (z1 > z2) { const q = z1; z1 = z2; z2 = q; f2 = 'w-'; }
-      lo = Math.max(lo, z1);
-      if (z2 < hi) { hi = z2; face = f2; }
-    }
-    if (lo > hi || !face) return null;
-    return { face, v: t * c + hi * s, h };
+  const SR = (a) => Math.max(0, R(a) - 0.035); // the sand sits a hair inside the glass
+  // a spindle's radius along its length: a turned shape with beads near each end
+  function PRad(a) {
+    const x = Math.abs(a) / GH;
+    return PR * (0.85 + 0.35 * Math.exp(-((x - 0.86) ** 2) / 0.003) + 0.25 * Math.exp(-(x ** 2) / 0.02) + 0.12 * Math.cos(x * 9));
   }
 
   const ease = (p) => (p <= 0 ? 0 : p >= 1 ? 1 : p * p * (3 - 2 * p));
@@ -1366,22 +1332,39 @@ const Guitar = (() => {
   const DUR = { play: 1.1, pause: 0.9, next: 0.85, prev: 0.85 };
   const TURN = { next: 1, prev: -1 };
 
+  // how high the sand stands, from f = the share still in the top bulb
+  const topH = (f) => 0.86 * Math.pow(Math.max(0, f), 0.72);          // top: from the neck up, in units of GH
+  const botH = (f) => 0.58 * Math.pow(Math.max(0, 1 - f), 0.8);       // bottom: a flat layer…
+  const cone = (f) => 0.3 * Math.pow(Math.max(0, 1 - f), 0.5);        // …with a heap on it
+
+  function focusSand() {
+    try {
+      const F = window.SL && window.SL.focus;
+      if (!F) return null;
+      const s = F.state();
+      if (!s || s.phase === 'idle' || s.mode === 'watch' || !s.total) return null;
+      return Math.max(0, Math.min(1, s.left / s.total));
+    } catch (e) { return null; }
+  }
+
   function create(canvas) {
     const ctx = canvas.getContext('2d');
     let CW = 0, CH = 0, dpr = 1, fs = 12, cw = 7, line = 14, cols = 0, rows = 0, font = '';
     let on, ch, tier, halo;
     let box = null, unit = 80, colors = null;
     // motion
-    let hand = 0, spin = 0, tilt = 0, dragging = false, lastX = 0, lastY = 0, lastMoveT = 0, sinceHand = 99;
+    let hand = 0, spin = 0, tilt = 0, dragging = false, lastX = 0, lastY = 0, lastMoveT = 0;
     let autoW = 1, awake = 0, b1 = 0, b2 = 0, n1 = 0, clock = 0;
     const acts = [];
+    // sand
+    let sand = 1, shown = 1, flip = -1, swapped = false; // flip ≥ 0: seconds into turning it over
 
     function resize(w, h, d) {
       CW = w; CH = h; dpr = d;
       canvas.width = Math.round(w * d); canvas.height = Math.round(h * d);
       ctx.setTransform(d, 0, 0, d, 0, 0);
-      unit = Math.max(30, Math.min(h * 0.115, w * 0.12));
-      fs = Math.max(9, Math.min(15, Math.round(unit * 0.15)));
+      unit = Math.max(30, Math.min(h * 0.135, w * 0.13));
+      fs = Math.max(9, Math.min(15, Math.round(Math.min(h * 0.115, w * 0.12) * 0.15)));
       font = `600 ${fs}px ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace`;
       ctx.font = font;
       cw = ctx.measureText('M').width || fs * 0.6;
@@ -1398,21 +1381,39 @@ const Guitar = (() => {
       acts.push({ kind, k: 0 });
     }
 
+    // the sand: follows the focus timer while a session runs, otherwise runs out on its own and turns over
+    function sandStep(dt, playing) {
+      const fsand = focusSand();
+      if (flip >= 0) {
+        flip += dt;
+        // halfway, while it lies on its side, the sand changes ends; the rest of the turn brings the new top up
+        if (!swapped && flip >= FLIP / 2) { swapped = true; sand = 1 - sand; shown = sand; }
+        if (flip >= FLIP) { flip = -1; swapped = false; }
+        return;
+      }
+      if (fsand != null) {
+        // a new session (or a jump back up): turn it over rather than refill it by magic
+        if (fsand > shown + 0.35 && shown < 0.5) { flip = 0; sand = shown; return; }
+        sand = fsand;
+      } else {
+        sand -= dt / (IDLE_RUN * (playing ? 1 : 2));
+        if (sand <= 0) { sand = 0; flip = 0; }
+      }
+      shown += (sand - shown) * (1 - Math.exp(-dt / 0.4));
+      if (flip === 0) shown = sand;
+    }
+
     // the pose: roll (rad, round the long axis), swing (deg, in the screen plane), x, y (in body units)
     function pose(dt, t, sig, playing) {
       awake += ((playing ? 1 : 0) - awake) * (1 - Math.exp(-dt / 0.5));
-      sinceHand += dt;
       if (!dragging) {
-        // let go: it keeps spinning a moment, then settles into a slow turn of its own
-        hand += (spin + IDLE_SPIN * autoW) * dt; // a flick fades out into the slow turn, which fades in as you let go
+        hand += (spin + IDLE_SPIN * autoW) * dt;
         spin *= Math.exp(-dt / 0.55);
         tilt *= Math.exp(-dt / 0.8);
         autoW += (1 - autoW) * (1 - Math.exp(-dt / 1.2));
       } else autoW += (0 - autoW) * (1 - Math.exp(-dt / 0.15));
       const P = { roll: hand, swing: tilt, x: 0, y: 0 };
-      // the slow automatic motion: a sway that shows its depth, and a float while the music plays
-      P.roll += autoW * 0.06 * awake * Math.sin((TAU * t) / 31 + 1.3);
-      P.swing += autoW * (1.6 * Math.sin((TAU * t) / 17));
+      P.swing += autoW * (2.2 * Math.sin((TAU * t) / 17));
       P.y += autoW * awake * 0.03 * Math.sin((TAU * t) / 9);
       for (const a of acts) a.k += dt;
       for (let i = acts.length - 1; i >= 0; i--) if (acts[i].k >= DUR[acts[i].kind]) acts.splice(i, 1);
@@ -1422,7 +1423,6 @@ const Guitar = (() => {
         else if (a.kind === 'play') (P.y -= 0.06 * bump(p)), (P.swing += 3 * wave(p));
         else if (a.kind === 'pause') P.y += 0.05 * bump(p);
       }
-      // the kick: a small nod, in proportion to how rhythmic the music is; smoothed twice so it never jumps
       const k = 1 - Math.exp(-dt / 0.05);
       b1 += (Math.min(1.2, sig.beat || 0) * (0.4 + 0.6 * (sig.energy || 0)) - b1) * k;
       b2 += (b1 - b2) * k;
@@ -1431,6 +1431,8 @@ const Guitar = (() => {
       n1 += ((sig.notes || 0) - n1) * (1 - Math.exp(-dt / 0.04));
       P.swing = soft(P.swing, 12);
       P.y = soft(P.y, 0.08);
+      // turning it over: half a turn in the screen plane, with a little lift
+      if (flip >= 0) { const p = ease(flip / FLIP); P.swing += 180 * p - (swapped ? 180 : 0); P.y -= 0.12 * bump(flip / FLIP); }
       return P;
     }
 
@@ -1438,127 +1440,147 @@ const Guitar = (() => {
       if (!cols) return;
       const dt = Math.max(0, Math.min(0.1, dtIn || 0));
       clock = t;
+      sandStep(dt, playing);
       const P = pose(dt, t, sig || {}, playing);
       ctx.clearRect(0, 0, CW, CH);
       const ang = ((ANGLE + P.swing) * Math.PI) / 180;
       const ax = Math.cos(ang), ay = Math.sin(ang), bx = -ay, by = ax;
       const cx = CW / 2 + P.x * unit, cy = CH * 0.46 + P.y * unit;
-      const c = Math.cos(P.roll), s = Math.sin(P.roll);
-      const lit = (nu, nv, nw) => {
-        const nt = nv * c - nw * s, nz = nv * s + nw * c;
-        let x = nu * ax + nt * bx, y = nu * ay + nt * by, z = nz;
+      const roll = P.roll;
+      // light a normal given in (along the axis, across, toward the viewer)
+      const lit = (na, nt, nz) => {
+        let x = na * ax + nt * bx, y = na * ay + nt * by, z = nz;
         const m = Math.hypot(x, y, z) || 1; x /= m; y /= m; z /= m;
         const dif = Math.max(0, x * L[0] + y * L[1] + z * L[2]);
         const spec = Math.pow(Math.max(0, x * HALF[0] + y * HALF[1] + z * HALF[2]), 14);
         return 0.3 + 0.55 * dif + 0.22 * spec;
       };
-      const toScreen = (u, v, w) => {
-        const tt = v * c - w * s;
-        return { x: cx + (u - MID) * unit * ax + tt * unit * bx, y: cy + (u - MID) * unit * ay + tt * unit * by };
-      };
-      const fretGlyph = Math.abs(bx) > 2.2 * Math.abs(by) ? 45 : Math.abs(by) > 2.2 * Math.abs(bx) ? 124 : bx * by < 0 ? 47 : 92;
 
       // a soft shade behind it so it reads over any scene
       ctx.save();
-      ctx.translate(cx, cy); ctx.rotate(ang); ctx.scale(3.3 * unit, 1.45 * unit);
+      ctx.translate(cx, cy); ctx.rotate(ang); ctx.scale(1.9 * unit, 1.35 * unit);
       const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
       gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.32)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = gr; ctx.fillRect(-1, -1, 2, 2);
       ctx.restore();
 
-      // the cells it can reach
-      const reach = (HEAD_END - MID + 0.4) * unit;
+      const reach = (END + 0.3) * unit;
       const c0 = Math.max(0, Math.floor((cx - reach) / cw)), c1 = Math.min(cols - 1, Math.ceil((cx + reach) / cw));
       const r0 = Math.max(0, Math.floor((cy - reach) / line)), r1 = Math.min(rows - 1, Math.ceil((cy + reach) / line));
       box = { r0, r1, c0, c1 };
       for (let r = r0; r <= r1; r++) { const a = r * cols; on.fill(0, a + c0, a + c1 + 1); halo.fill(0, a + c0, a + c1 + 1); }
 
+      // this frame's sand
+      const fl = flip >= 0;
+      const f = shown, hT = topH(f), hB = botH(f), hC = cone(f);
+      const running = !fl && f > 0.002 && f < 0.998;
+      const streamW = 0.022 + 0.02 * Math.min(1, n1);
+      const spind = [];
+      for (let k = 0; k < SPINDLES; k++) { const th = roll + (k * TAU) / SPINDLES; spind.push({ t: RP * Math.sin(th), z: RP * Math.cos(th) }); }
+
       const SX = 3, SY = 5, n = SX * SY;
-      // battery: the lighting of the top and back is the same everywhere this frame, so work it out once,
-      // and skip cells that lie clearly outside the guitar's outline (most of the box round a long thin neck)
-      const litTop = lit(0, 0, 1), litBack = lit(0, 0, -1);
-      const pad = Math.hypot(cw, line) / unit; // a cell's diagonal, in body units, as a safety margin
-      const BODY_T = 1 + BODY_D + pad, NECK_T = Math.max(NECK_W * 1.15, HEAD_W) + NECK_D + pad;
+      const pad = Math.hypot(cw, line) / unit;
       for (let r = r0; r <= r1; r++) {
         for (let col = c0; col <= c1; col++) {
           {
             const dx = (col + 0.5) * cw - cx, dy = (r + 0.5) * line - cy;
-            const u = (dx * ax + dy * ay) / unit + MID, tt = Math.abs((dx * bx + dy * by) / unit);
-            if (u < -1 - pad || u > HEAD_END + pad || tt > (u > BODY_END + pad ? NECK_T : BODY_T)) continue;
+            const a = (dx * ax + dy * ay) / unit, tt = Math.abs((dx * bx + dy * by) / unit);
+            if (Math.abs(a) > END + pad || tt > RC + pad) continue;
           }
-          let cov = 0, sum = 0, hole = 0, ring = 0, fret = 0, peg = 0;
+          let cov = 0, sum = 0, sandN = 0, streamN = 0, rimN = 0;
           for (let j = 0; j < SY; j++) {
             for (let i = 0; i < SX; i++) {
               const dx = (col + (i + 0.5) / SX) * cw - cx, dy = (r + (j + 0.5) / SY) * line - cy;
-              const u = (dx * ax + dy * ay) / unit + MID, tt = (dx * bx + dy * by) / unit;
-              const hh = hit(u, tt, c, s);
-              if (!hh) continue;
-              cov++;
-              const v = hh.v, h = hh.h;
-              let val;
-              if (hh.face === 'w+') {
-                const base = litTop;
-                if (u > NUT) {
-                  val = base * 0.75;
-                  if (u < NUT + 0.05) val = 1; // the nut
-                  else if (PEGS.some((p) => Math.hypot(u - p.u, v - p.v) < 0.06)) peg++;
-                } else if (u > BODY_END - 0.02 || (u > BOARD_START && Math.abs(v) < NECK_W * 1.05)) {
-                  val = base * 0.5; // the fretboard, darker wood
-                  if (FRETS.some((f) => Math.abs(u - f) < 0.025)) fret++;
-                  else if (DOTS.some((f) => Math.hypot(u - f, v) < 0.045)) val = 1;
-                } else {
-                  const dh = Math.hypot(u - HOLE_U, v);
-                  if (dh < HOLE_R) { hole++; val = 0.03; }
-                  else if (dh < HOLE_R + RING) { ring++; val = 1; }
-                  else if (Math.abs(u - BRIDGE_U) < 0.07 && Math.abs(v) < BRIDGE_V) val = 1;
-                  else {
-                    val = base * 0.92;
-                    if (Math.abs(v) > h - 0.05) val = Math.min(1, val + 0.25); // the binding round the edge
-                    else if (u > 0.5 && u < 1.05 && v < -0.12 && v > -0.62 && dh > HOLE_R + RING + 0.03) val *= 0.55; // pickguard
+              const a = (dx * ax + dy * ay) / unit, t = (dx * bx + dy * by) / unit;
+              const A = Math.abs(a);
+              if (A > END) continue;
+              // the nearest opaque thing along the ray: z, its brightness, and what it is
+              let z = -Infinity, val = 0, kind = 0; // kind 1 wood, 2 sand, 3 stream
+              if (A >= GH) {
+                // a cap (or the foot under it): a short cylinder seen side-on
+                const rad = A > GH + CT ? RF : RC;
+                if (Math.abs(t) <= rad) {
+                  const zz = Math.sqrt(rad * rad - t * t);
+                  z = zz; kind = 1;
+                  val = lit(0, t / rad, zz / rad) * 0.92;
+                  const e = A > GH + CT ? A - GH - CT : A - GH, th = A > GH + CT ? FT : CT;
+                  if (e < 0.025 || th - e < 0.025) val = Math.min(1, val + 0.28); // bevels catch the light
+                  else if (A <= GH + CT) {
+                    // fluting round the cap's rim: it turns with the hourglass, so you can see it spin
+                    const phi = Math.atan2(t, zz) - roll;
+                    if (Math.cos(phi * 12) > 0.6) val *= 0.62;
                   }
                 }
-              } else if (hh.face === 'w-') {
-                val = litBack * (u > BODY_END ? 0.65 : 0.72);
-                if (u < BODY_END && Math.abs(v) < 0.025) val = Math.min(1, val + 0.22); // the seam down the back
               } else {
-                val = lit(-dW(u), hh.face === 'v+' ? 1 : -1, 0) * 0.82; // the sides
+                // spindles
+                for (const sp of spind) {
+                  const pr = PRad(a), d = t - sp.t;
+                  if (Math.abs(d) <= pr) {
+                    const zz = sp.z + Math.sqrt(pr * pr - d * d);
+                    if (zz > z) { z = zz; kind = 1; val = lit(0, d / pr, (zz - sp.z) / pr) * 0.6; }
+                  }
+                }
+                // sand
+                const x = A / GH, top = a > 0;
+                const rs = SR(a);
+                if (Math.abs(t) <= rs) {
+                  let rFront = -1;
+                  if (top) { if (x < hT) rFront = rs; }
+                  else {
+                    const need = 1 - x - hB; // how far above the flat layer this height is
+                    if (need <= 0) rFront = rs;
+                    else if (hC > 0 && need < hC) rFront = Math.min(rs, rs * (1 - need / hC));
+                  }
+                  if (rFront >= Math.abs(t)) {
+                    const zz = Math.sqrt(rFront * rFront - t * t);
+                    if (zz > z) {
+                      z = zz; kind = 2;
+                      const grain = 0.08 * Math.sin(a * 91 + t * 57) * Math.sin(t * 73 - a * 39);
+                      val = Math.min(1, lit(top ? 0 : 0.35, t / (rFront || 1), zz / (rFront || 1)) * 0.95 + grain);
+                    }
+                  }
+                }
+                // the falling stream, from the neck down onto the heap
+                if (running && Math.abs(t) < streamW && ((a <= 0 && 1 - x > hB + hC - 0.02) || (a > 0 && x < 0.08))) {
+                  const zz = 0.01;
+                  if (zz > z) {
+                    z = zz; kind = 3;
+                    val = 0.75 + 0.25 * Math.sin(clock * 40 + a * 30) + 0.3 * n1;
+                  }
+                }
+                // the glass in front: a faint rim, a reflected streak; it dims whatever is behind it
+                const rg = R(a);
+                if (Math.abs(t) <= rg) {
+                  const q = Math.abs(t) / rg;
+                  let g = q > 0.84 ? 0.95 : 0.4 * Math.pow(q, 6);
+                  const streak = Math.exp(-((t / rg + 0.48) ** 2) / 0.006) * (0.35 + 0.25 * (A / GH));
+                  g += streak;
+                  if (q > 0.9) rimN++;
+                  if (z > -Infinity) val = Math.min(1, val * 0.86 + g * 0.6);
+                  else if (g > 0.14) { val = Math.min(1, g); kind = 4; }
+                  else if (kind === 0) continue;
+                }
               }
+              if (kind === 0) continue;
+              cov++;
               sum += val;
+              if (kind === 2) sandN++;
+              else if (kind === 3) streamN++;
             }
           }
           if (cov / n < 0.18) continue;
           const i = r * cols + col;
           on[i] = 1;
-          if (hole / cov > 0.55) { ch[i] = 32; tier[i] = 0; continue; }
-          if (peg / n > 0.15 || ring / n > 0.28) { ch[i] = 111; tier[i] = 3; continue; }
-          if (fret / n > 0.2) { ch[i] = fretGlyph; tier[i] = 3; continue; }
           const d = Math.min(1, (sum / cov) * Math.min(1, 0.4 + cov / n));
+          if (streamN / n > 0.12) { ch[i] = n1 > 0.3 && ((col + r + Math.floor(clock * 20)) % 3 === 0) ? 42 : 58; tier[i] = 4; continue; }
           ch[i] = RAMP.charCodeAt(Math.max(1, Math.min(9, Math.round(d * 9))));
-          tier[i] = d > 0.7 ? 3 : d > 0.5 ? 2 : d > 0.3 ? 1 : 0;
+          if (sandN / cov > 0.5) tier[i] = d > 0.55 ? 3 : 2; // the sand glows in the scene's accent colour
+          else tier[i] = d > 0.7 ? 3 : d > 0.5 ? 2 : d > 0.3 ? 1 : 0;
+          if (sandN / cov <= 0.5 && tier[i] === 3) tier[i] = 2; // keep the wood a step under the sand
         }
       }
 
-      // the strings, bridge to nut, while the top faces us; a note makes them shiver into a blur
-      if (c > 0.3) {
-        const amp = n1 * Math.max(0.05 * unit, 5) * c;
-        for (const st of STRINGS) {
-          const a = toScreen(BRIDGE_U, st.v0, BODY_D + 0.01), b = toScreen(NUT, st.v1, NECK_D + 0.01);
-          const len = Math.hypot(b.x - a.x, b.y - a.y), steps = Math.ceil(len / 1.5);
-          const glyph = Math.abs(b.x - a.x) < 0.4 * Math.abs(b.y - a.y) ? 124 : (b.x - a.x) * (b.y - a.y) < 0 ? 47 : 92;
-          const nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
-          for (let k = 0; k <= steps; k++) {
-            const off = amp * Math.sin((Math.PI * k) / steps) * Math.sin(clock * 55 + k * 0.3);
-            const x = a.x + ((b.x - a.x) * k) / steps + off * nx, y = a.y + ((b.y - a.y) * k) / steps + off * ny;
-            const col = Math.floor(x / cw), r = Math.floor(y / line);
-            if (col < 0 || col >= cols || r < 0 || r >= rows) continue;
-            const i = r * cols + col;
-            if (!on[i] || ch[i] === 32 || ch[i] === 111 || ch[i] === fretGlyph) continue;
-            ch[i] = glyph; tier[i] = 4;
-          }
-        }
-      }
-
-      // the halo: the cells right next to it, which also count as "on the guitar" for grabbing
+      // the halo: the cells right next to it, which also count as "on the hourglass" for grabbing
       for (let r = r0; r <= r1; r++) {
         for (let col = c0; col <= c1; col++) {
           const i = r * cols + col;
@@ -1599,7 +1621,7 @@ const Guitar = (() => {
       const i = cellAt(x, y);
       return i >= 0 && !!box && (on[i] === 1 || halo[i] === 1);
     }
-    function grab(x, y) { dragging = true; lastX = x; lastY = y; lastMoveT = performance.now(); spin = 0; sinceHand = 0; }
+    function grab(x, y) { dragging = true; lastX = x; lastY = y; lastMoveT = performance.now(); spin = 0; }
     function dragTo(x, y) {
       if (!dragging) return;
       const now = performance.now(), dt = Math.max(0.008, (now - lastMoveT) / 1000);
@@ -1608,18 +1630,18 @@ const Guitar = (() => {
       hand += dRoll;
       spin = spin * 0.6 + (dRoll / dt) * 0.4;
       tilt = Math.max(-10, Math.min(10, tilt + dy * 0.08));
-      lastX = x; lastY = y; lastMoveT = now; sinceHand = 0;
+      lastX = x; lastY = y; lastMoveT = now;
     }
     function release() {
       if (!dragging) return;
-      dragging = false; sinceHand = 0;
-      if (performance.now() - lastMoveT > 80) spin = 0; // held still before letting go: no fling
+      dragging = false;
+      if (performance.now() - lastMoveT > 80) spin = 0;
       spin = Math.max(-12, Math.min(12, spin));
     }
-    return { resize, draw, react, setColors: (c) => { colors = c; }, _roll: () => hand, hitTest, grab, dragTo, release, dragging: () => dragging, _state: () => ({ on, ch, tier, halo, cols, rows, box, cw, line, unit }) };
+    return { resize, draw, react, setColors: (c) => { colors = c; }, _roll: () => hand, hitTest, grab, dragTo, release, dragging: () => dragging, flip: () => { if (flip < 0) { flip = 0; sand = shown; } }, _state: () => ({ on, ch, tier, halo, cols, rows, box, cw, line, unit, sand: shown }) };
   }
 
-  return { create, RAMP, W, D, hit };
+  return { create };
 })();
 </script>
 <script>// Studyloom clock: the focus timer as a 3D clock of white blocks, drawn in text cells in the middle of the player.
@@ -3825,7 +3847,7 @@ const Ascii = (() => {
 
   // ---------- the picture: all text, and also what you click and drag ----------
   const stage = $('ascii'), zoneL = $('zoneL'), zoneR = $('zoneR');
-  const guitar = Guitar.create($('guitar'));
+  const guitar = Hourglass.create($('guitar'));
   const clock = Clock.create($('clock3d'));
   const ascii = Ascii.create($('ascii'));
   ascii.setScene(current.id);
@@ -4473,7 +4495,7 @@ const Focus = (() => {
   bindSettings();
   left = total = phaseLen('focus');
   window.SL.focus = {
-    state: () => ({ phase, running, round, mode, every: cfg.every }),
+    state: () => ({ phase, running, round, mode, every: cfg.every, left, total }),
     text: () => (mode === 'watch' ? fmtUp(left) : fmt(left)),
     pastBest: () => mode === 'watch' && phase === 'focus' && !!ghostNow.best && left / 60000 > ghostNow.best,
     watchLabel, startPause,

@@ -24,9 +24,9 @@ Sixteen hand-built scenes drawn entirely out of text characters, each one reacti
 The focus timer is now the centre of the app.
 
 **A 3D clock in the middle**
-- The countdown is a big 3D clock made of soft white blocks, drawn in text characters like the guitar. It sways and floats slowly; drag it to turn it, click it to start or pause.
+- The countdown is a big 3D clock made of soft white blocks, drawn in text characters like the hourglass. It sways and floats slowly; drag it to turn it, click it to start or pause.
 - Under it: a strip showing the rounds and breaks in this set, what's happening now, and Start / Skip / Reset.
-- The app opens on the guitar; **Focus** (or T) brings the clock in, collecting it out of the scene. **G** switches between the clock and the guitar.
+- The app opens on a 3D hourglass (it replaces the guitar); **Focus** (or T) brings the clock in, collecting it out of the scene. **G** switches between the clock and the hourglass.
 - The blocks shift, hop and regrow into each new number as the time changes.
 - **Stopwatch mode** counts up and races your best: a bar under the clock shows your usual and your longest session; pass your best and the clock turns gold and jumps. **Finish** saves the session.
 - **Stats** (and timer settings) have their own button in the bar; the keyboard shortcuts are folded behind **Hotkeys** (or ?).
