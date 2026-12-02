@@ -18,10 +18,16 @@
   canvas#clock3d.off { opacity: 0; }
   #clockUi { position: fixed; left: 50%; top: 70%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
   #clockUi > * { transition: opacity .55s cubic-bezier(.2,.7,.2,1), transform .55s cubic-bezier(.2,.7,.2,1); }
-  #clockUi > :nth-child(3) { transition-delay: .06s; } #clockUi > :nth-child(4) { transition-delay: .16s; }
+  #clockUi > :nth-child(3) { transition-delay: .06s; } #clockUi > :nth-child(4) { transition-delay: .12s; } #clockUi > :nth-child(5) { transition-delay: .2s; }
+  #cModes { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(14,14,22,.5); border: 1px solid var(--line); pointer-events: auto; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  #cModes[hidden] { display: none; }
+  #cModes button { font-size: 12px; padding: 5px 13px; border-radius: 999px; color: var(--dim); pointer-events: auto; }
+  #cModes button:hover { color: var(--text); }
+  #cModes button.on { background: rgba(255,255,255,.14); color: var(--text); }
   #clockUi.off > * { opacity: 0 !important; transform: translateY(10px); transition-duration: .3s; transition-delay: 0s; }
   #clockUi.off * { pointer-events: none !important; }
   #cStrip { display: flex; gap: 5px; align-items: center; }
+  #cStrip[hidden] { display: none; }
   #cStrip i { display: block; height: 5px; border-radius: 3px; background: rgba(255,255,255,.16); transition: background .6s, opacity .6s; }
   #cStrip i.f { width: 42px; } #cStrip i.s { width: 12px; } #cStrip i.l { width: 26px; }
   #cStrip i.done { background: rgba(255,255,255,.5); }
@@ -193,6 +199,7 @@
   <div id="cStrip"></div>
   <div id="cGhost" hidden><div class="gt"><div class="gf"></div><i class="ga"></i><i class="gb"></i><b class="gy"></b></div><div class="gl"><span class="la">avg</span><span class="lb">best</span></div></div>
   <div id="cLabel">ready to focus</div>
+  <div id="cModes"><button data-m="pomo">Pomodoro</button><button data-m="timer">Timer</button><button data-m="watch">Stopwatch</button></div>
   <div class="cBtns ui"><button id="cReset" class="ghost">Reset</button><button id="cStart" class="primary">Start focus</button><button id="cSkip" class="ghost">Skip</button></div>
 </div>
 <div id="keys" class="ui">
@@ -4345,6 +4352,9 @@ const Focus = (() => {
   let stripKey = '';
   function renderClockUi() {
     const watch = mode === 'watch';
+    // the mode switch shows while nothing is running, so a session can't be switched away by accident
+    $('cModes').hidden = phase !== 'idle';
+    document.querySelectorAll('#cModes button').forEach((b) => b.classList.toggle('on', b.dataset.m === mode));
     $('cStrip').hidden = watch; $('cGhost').hidden = !watch;
     $('cSkip').textContent = watch ? 'Finish' : 'Skip';
     if (watch) {
@@ -4471,12 +4481,17 @@ const Focus = (() => {
   $('cStart').onclick = startPause;
   $('cReset').onclick = reset;
   $('cSkip').onclick = () => finish(mode !== 'watch'); // Finish on the stopwatch saves a completed session
-  document.querySelectorAll('#modeSeg button').forEach((b) => (b.onclick = () => {
-    if (b.dataset.mode === mode) return;
+  // switch between Pomodoro, Timer and Stopwatch (from under the clock, or from Timer settings)
+  function setMode(m) {
+    if (m === mode) return;
     if (phase === 'focus') recordFocus(false);
-    mode = b.dataset.mode; store.set('focus.mode', mode);
-    phase = 'idle'; running = false; round = 0; left = total = phaseLen('focus'); Engine.duck(false); breakAmb(false); render();
-  }));
+    mode = m; store.set('focus.mode', mode);
+    phase = 'idle'; running = false; round = 0; left = total = phaseLen('focus');
+    if (mode === 'watch') { total = 1; ghostNow = ghost(); }
+    Engine.duck(false); breakAmb(false); render();
+  }
+  document.querySelectorAll('#modeSeg button').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
+  document.querySelectorAll('#cModes button').forEach((b) => (b.onclick = () => setMode(b.dataset.m)));
   document.querySelectorAll('#focus .tab').forEach((b) => (b.onclick = () => {
     document.querySelectorAll('#focus .tab').forEach((x) => x.classList.toggle('on', x === b));
     $('paneTimer').hidden = b.dataset.tab !== 'timer'; $('paneStats').hidden = b.dataset.tab !== 'stats';
