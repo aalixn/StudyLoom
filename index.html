@@ -17,8 +17,8 @@
   canvas#clock3d { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; transition: opacity .6s ease; }
   canvas#clock3d.off { opacity: 0; }
   #clockUi { position: fixed; left: 50%; top: 70%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
-  #clockUi > * { transition: opacity .7s cubic-bezier(.2,.7,.2,1), transform .7s cubic-bezier(.2,.7,.2,1); }
-  #clockUi > :nth-child(3) { transition-delay: .08s; } #clockUi > :nth-child(4) { transition-delay: .22s; }
+  #clockUi > * { transition: opacity .55s cubic-bezier(.2,.7,.2,1), transform .55s cubic-bezier(.2,.7,.2,1); }
+  #clockUi > :nth-child(3) { transition-delay: .06s; } #clockUi > :nth-child(4) { transition-delay: .16s; }
   #clockUi.off > * { opacity: 0 !important; transform: translateY(10px); transition-duration: .3s; transition-delay: 0s; }
   #clockUi.off * { pointer-events: none !important; }
   #cStrip { display: flex; gap: 5px; align-items: center; }
@@ -1888,7 +1888,7 @@ const Clock = (() => {
       const X = TX[sceneId] || TX.study;
       kind = kind || 'swap';
       const prep = (cells) => cells.map((c) => ({ ...c, rnd: R5(), ps: [0, 1, 2, 3].map(() => ({ r: R5(), j: [rr(-0.35, 0.35), rr(-0.35, 0.35), rr(-0.35, 0.35)], ch: pick(X.ch).charCodeAt(0) })) }));
-      const dur = (X.dur || 3.6) * (kind === 'swap' ? 1 : 0.62);
+      const dur = (X.dur || 3.6) * (kind === 'swap' ? 1 : kind === 'enter' ? 0.44 : 0.62); // the entrance is quicker (about 1.6 s); the exit stays as it is
       morph = null;
       tr = { from: kind === 'enter' ? [] : prep(lay.cells), to: kind === 'exit' ? [] : prep(layout(txt).cells), t0: t, dur, fm: a, tm: b, X, kind, onDone, pending: true };
       piles.clear();
