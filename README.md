@@ -26,7 +26,7 @@ The focus timer is now the centre of the app.
 **A 3D clock in the middle**
 - The countdown is a big 3D clock made of soft white blocks, drawn in text characters like the hourglass. It sways and floats slowly; drag it to turn it, click it to start or pause.
 - Under it: a strip showing the rounds and breaks in this set, what's happening now, and Start / Skip / Reset.
-- The app opens on a 3D hourglass (it replaces the guitar); **Focus** (or T) brings the clock in, collecting it out of the scene. **G** switches between the clock and the hourglass.
+- The app opens on a 3D hourglass; **Focus** (or T) brings the clock in, collecting it out of the scene. **G** switches between the clock and the hourglass.
 - The blocks shift, hop and regrow into each new number as the time changes.
 - **Stopwatch mode** counts up and races your best: a bar under the clock shows your usual and your longest session; pass your best and the clock turns gold and jumps. **Finish** saves the session.
 - **Stats** (and timer settings) have their own button in the bar; the keyboard shortcuts are folded behind **Hotkeys** (or ?).
@@ -50,7 +50,7 @@ Older versions are listed on the [Releases](../../releases) page.
 - **16 animated ASCII scenes.** Every scene is drawn in text characters on a canvas, one colour family per scene.
 - **Seamless motion.** Scenes never restart or jump; clouds drift, fires crackle and fish swim.
 - **Focus timer at the centre.** A 3D clock in white blocks that reacts to every scene, scene-themed break transitions, a breathing break, and a record of focus time kept by day.
-- **A guitar in the middle of the player,** also drawn in text characters.
+- **An hourglass in the middle of the player,** also drawn in text characters. Drag it to turn it; while a focus round or break runs, its sand shows the time that's left.
 - Runs offline, with no accounts and no tracking.
 
 ## The scenes
@@ -97,7 +97,7 @@ npm run dist:win        # Windows installer (run on Windows)
 ## How it works
 
 - `main.js`: the Electron shell.
-- `index.html`: the player, scenes list, music engine, guitar, 3D clock and focus timer, all in one file.
+- `index.html`: the player, scenes list, music engine, hourglass, 3D clock and focus timer, all in one file.
 - `ascii.js`: the ASCII scene engine, which is also embedded in `index.html`. Each scene is a stack of layers with `init`, `tick` and `paint`, coloured by a per-scene theme.
 
 ## License

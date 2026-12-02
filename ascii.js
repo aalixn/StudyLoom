@@ -562,7 +562,7 @@ const Ascii = (() => {
   });
 
   // ── fire: tongues in three ranks, sparks from their tips, a bed of coals and logs ──
-  // The fire stands low in the middle (under the guitar) and tall on both sides. A tongue is a centre line that
+  // The fire stands low in the middle (under the hourglass) and tall on both sides. A tongue is a centre line that
   // bends more the higher it goes, its S travelling upward, with a waist that pulses; hottest low in its core,
   // cooling to its edges and tip. Its length licks up and down, and now and then a piece of tip tears off and rises.
   L.fire = (o = {}) => ({
@@ -1532,7 +1532,7 @@ const Ascii = (() => {
         Bs = B;
         if (blend >= 1) prev = null;
       }
-      // a step darker in the middle, so the guitar stays the brightest thing (no beat pulse: it read as flicker)
+      // a step darker in the middle, so the hourglass stays the brightest thing (no beat pulse: it read as flicker)
       const { cols, rows } = G, mx = cols / 2, my = rows * 0.46, R2 = Math.pow(rows * 0.3, 2);
       const flash = cur.flash || 0, nod = 1 + 0.6 * flash, dimK = opts.dim === false ? 0 : 0.32;
 

@@ -12,8 +12,8 @@
   .zone { position: fixed; top: 50%; transform: translateY(-50%); font: 300 64px/1 ui-monospace, Consolas, monospace; color: var(--accent); opacity: 0; pointer-events: none; }
   .zone.on { opacity: .55; }
   #zoneL { left: 22px; } #zoneR { right: 22px; }
-  canvas#guitar { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; transition: opacity .5s ease; }
-  canvas#guitar.off { opacity: 0; }
+  canvas#hourglass { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; transition: opacity .5s ease; }
+  canvas#hourglass.off { opacity: 0; }
   canvas#clock3d { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; transition: opacity .6s ease; }
   canvas#clock3d.off { opacity: 0; }
   #clockUi { position: fixed; left: 50%; top: 70%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
@@ -189,7 +189,7 @@
 </head>
 <body>
 <canvas id="ascii"></canvas>
-<canvas id="guitar"></canvas>
+<canvas id="hourglass"></canvas>
 <canvas id="clock3d"></canvas>
 <div id="zoneL" class="zone ui">&lsaquo;</div><div id="zoneR" class="zone ui">&rsaquo;</div>
 
@@ -1131,7 +1131,7 @@ const Engine = (() => {
   }
   function duck(on) { if (duckG) duckG.gain.setTargetAtTime(on ? 0.35 : 1, ac.currentTime, 0.8); }
   // what the visuals can follow: kicks and notes as they are scheduled (a little ahead), read back at the
-  // moment they actually sound, so the guitar nods on the kick and its strings shiver on a note
+  // moment they actually sound, so the hourglass nods on the kick and its strings shiver on a note
   const hits = [];
   function mark(kind, t, v) { if (v > 0.01) { hits.push({ kind, t, v }); if (hits.length > 96) hits.shift(); } }
   function signals() {
@@ -2847,7 +2847,7 @@ const Ascii = (() => {
   });
 
   // ── fire: tongues in three ranks, sparks from their tips, a bed of coals and logs ──
-  // The fire stands low in the middle (under the guitar) and tall on both sides. A tongue is a centre line that
+  // The fire stands low in the middle (under the hourglass) and tall on both sides. A tongue is a centre line that
   // bends more the higher it goes, its S travelling upward, with a waist that pulses; hottest low in its core,
   // cooling to its edges and tip. Its length licks up and down, and now and then a piece of tip tears off and rises.
   L.fire = (o = {}) => ({
@@ -3817,7 +3817,7 @@ const Ascii = (() => {
         Bs = B;
         if (blend >= 1) prev = null;
       }
-      // a step darker in the middle, so the guitar stays the brightest thing (no beat pulse: it read as flicker)
+      // a step darker in the middle, so the hourglass stays the brightest thing (no beat pulse: it read as flicker)
       const { cols, rows } = G, mx = cols / 2, my = rows * 0.46, R2 = Math.pow(rows * 0.3, 2);
       const flash = cur.flash || 0, nod = 1 + 0.6 * flash, dimK = opts.dim === false ? 0 : 0.32;
 
@@ -3897,18 +3897,18 @@ const Ascii = (() => {
 
   // ---------- the picture: all text, and also what you click and drag ----------
   const stage = $('ascii'), zoneL = $('zoneL'), zoneR = $('zoneR');
-  const guitar = Hourglass.create($('guitar'));
+  const hourglass = Hourglass.create($('hourglass'));
   const clock = Clock.create($('clock3d'));
   const ascii = Ascii.create($('ascii'));
   ascii.setScene(current.id);
   clock.setScene(current.id);
-  // The middle of the player shows the guitar until you press Focus (or start the timer): then the guitar fades
+  // The middle of the player shows the hourglass until you press Focus (or start the timer): then the hourglass fades
   // and the clock collects itself out of the scene. G switches back and forth; the clock scatters into the scene.
-  let center = 'guitar', clockLeaving = false;
-  let showGuitar = true;
+  let center = 'hourglass', clockLeaving = false;
+  let showHourglass = true;
   function applyCenter() {
-    showGuitar = center === 'guitar';
-    $('guitar').classList.toggle('off', !showGuitar);
+    showHourglass = center === 'hourglass';
+    $('hourglass').classList.toggle('off', !showHourglass);
     $('clock3d').classList.toggle('off', center !== 'clock' && !clockLeaving);
     if (center !== 'clock') $('clockUi').classList.add('off'); // they come back in drawClock, once the clock has formed
   }
@@ -3924,21 +3924,21 @@ const Ascii = (() => {
     clock.enter(clockInfo());
     applyCenter(); wake();
   }
-  function showGuitarView() {
-    if (center === 'guitar') return;
-    center = 'guitar'; clockLeaving = true;
+  function showHourglassView() {
+    if (center === 'hourglass') return;
+    center = 'hourglass'; clockLeaving = true;
     $('clockUi').classList.add('off');
-    // the controls fade first, then the clock scatters into the scene, then the guitar comes back
-    setTimeout(() => { if (center === 'guitar') clock.exit(() => { clockLeaving = false; applyCenter(); }); }, 250);
-    $('guitar').classList.add('off'); showGuitar = false;
-    setTimeout(() => { if (center === 'guitar') { showGuitar = true; $('guitar').classList.remove('off'); } }, 1500);
+    // the controls fade first, then the clock scatters into the scene, then the hourglass comes back
+    setTimeout(() => { if (center === 'hourglass') clock.exit(() => { clockLeaving = false; applyCenter(); }); }, 250);
+    $('hourglass').classList.add('off'); showHourglass = false;
+    setTimeout(() => { if (center === 'hourglass') { showHourglass = true; $('hourglass').classList.remove('off'); } }, 1500);
   }
   applyCenter();
   let W = 0, H = 0, dpr = 1;
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     W = innerWidth; H = innerHeight;
-    guitar.resize(W, H, dpr);
+    hourglass.resize(W, H, dpr);
     clock.resize(W, H, dpr);
     $('clockUi').style.top = Math.round(Math.min(H - 150, clock.bottom())) + 'px';
     ascii.resize(W, H, dpr);
@@ -3955,7 +3955,7 @@ const Ascii = (() => {
   let winHidden = false, winFocused = true, onBattery = false;
   const canSee = () => !document.hidden && !winHidden;
   function fps() {
-    if (drag != null || $('picker').classList.contains('open') || guitar.dragging() || clock.dragging() || clock.busy()) return 60;
+    if (drag != null || $('picker').classList.contains('open') || hourglass.dragging() || clock.dragging() || clock.busy()) return 60;
     let f = onBattery ? 24 : 30;
     if (!winFocused) f = Math.min(f, 20);
     if (!Engine.isPlaying()) f = Math.min(f, 15);
@@ -3979,10 +3979,10 @@ const Ascii = (() => {
     ascii.draw(dt, { sig: Engine.signals(), level: lvl, mood: Engine.mood(), mode: current.music.mode, mix: mixOf(lute), playing: Engine.isPlaying() });
     const p = ascii.palette();
     if (p) {
-      guitar.setColors([p.tiers[1], p.tiers[2], p.tiers[3], p.accent, p.tiers[3]]);
+      hourglass.setColors([p.tiers[1], p.tiers[2], p.tiers[3], p.accent, p.tiers[3]]);
       if (p.accent !== accent) { accent = p.accent; document.documentElement.style.setProperty('--accent', accent); }
     }
-    if (showGuitar) guitar.draw(dt, T, Engine.signals(), Engine.isPlaying());
+    if (showHourglass) hourglass.draw(dt, T, Engine.signals(), Engine.isPlaying());
     if (center === 'clock' || clockLeaving) drawClock(dt);
     drawLute(dt);
   }
@@ -4014,7 +4014,7 @@ const Ascii = (() => {
 
   // ---------- scenes ----------
   function setScene(i) {
-    guitar.react(i < idx ? 'prev' : 'next');
+    hourglass.react(i < idx ? 'prev' : 'next');
     idx = (i + S.length) % S.length;
     current = S[idx];
     ascii.setScene(current.id);
@@ -4062,8 +4062,8 @@ const Ascii = (() => {
 
   // ---------- playback ----------
   function setPlayIcon() { $('playIcon').innerHTML = Engine.isPlaying() ? '<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>' : '<path d="M8 5v14l11-7z"/>'; }
-  async function start() { if (!Engine.isPlaying()) guitar.react('play'); $('veil').classList.add('gone'); await Engine.play(); Engine.setVolume(+$('vol').value); setPlayIcon(); }
-  function stop() { if (Engine.isPlaying()) guitar.react('pause'); Engine.pause(); setPlayIcon(); }
+  async function start() { if (!Engine.isPlaying()) hourglass.react('play'); $('veil').classList.add('gone'); await Engine.play(); Engine.setVolume(+$('vol').value); setPlayIcon(); }
+  function stop() { if (Engine.isPlaying()) hourglass.react('pause'); Engine.pause(); setPlayIcon(); }
   function toggle() { if (Engine.isPlaying()) stop(); else start(); setPlayIcon(); }
   Engine.onRemote = (a) => { if (a === 'play') start(); else if (a === 'pause') stop(); else if (a === 'next') setScene(idx + 1); else setScene(idx - 1); };
   $('veil').onclick = start;
@@ -4141,7 +4141,7 @@ const Ascii = (() => {
     strings.forEach((s) => { s.vib = 0.6; });
   };
 
-  // ---------- the guitar: drag to turn it. The left and right edges of the window: click for the previous / next scene ----------
+  // ---------- the hourglass: drag to turn it. The left and right edges of the window: click for the previous / next scene ----------
   const EDGE = 0.22; // the outer 22% of the width on each side
   const edgeOf = (x) => (x < innerWidth * EDGE ? -1 : x > innerWidth * (1 - EDGE) ? 1 : 0);
   let press = null;
@@ -4149,19 +4149,19 @@ const Ascii = (() => {
   addEventListener('pointerdown', (e) => {
     if (e.target !== stage || e.button > 0) return;
     if (center === 'clock' && clock.hitTest(e.clientX, e.clientY)) { clock.grab(e.clientX, e.clientY); stage.setPointerCapture(e.pointerId); stage.style.cursor = 'grabbing'; press = null; return; }
-    if (showGuitar && guitar.hitTest(e.clientX, e.clientY)) { guitar.grab(e.clientX, e.clientY); stage.setPointerCapture(e.pointerId); stage.style.cursor = 'grabbing'; press = null; return; }
+    if (showHourglass && hourglass.hitTest(e.clientX, e.clientY)) { hourglass.grab(e.clientX, e.clientY); stage.setPointerCapture(e.pointerId); stage.style.cursor = 'grabbing'; press = null; return; }
     press = { x: e.clientX, y: e.clientY, id: e.pointerId };
   });
   addEventListener('pointermove', (e) => {
-    if (guitar.dragging()) { guitar.dragTo(e.clientX, e.clientY); return; }
+    if (hourglass.dragging()) { hourglass.dragTo(e.clientX, e.clientY); return; }
     if (clock.dragging()) { clock.dragTo(e.clientX, e.clientY); return; }
-    const over = e.target === stage, grab = over && ((showGuitar && guitar.hitTest(e.clientX, e.clientY)) || (center === 'clock' && clock.hitTest(e.clientX, e.clientY))), side = over && !grab ? edgeOf(e.clientX) : 0;
+    const over = e.target === stage, grab = over && ((showHourglass && hourglass.hitTest(e.clientX, e.clientY)) || (center === 'clock' && clock.hitTest(e.clientX, e.clientY))), side = over && !grab ? edgeOf(e.clientX) : 0;
     stage.style.cursor = grab ? 'grab' : side ? 'pointer' : '';
     hint(side);
   });
   document.addEventListener('mouseleave', () => hint(0));
   const letGo = () => {
-    if (guitar.dragging()) { guitar.release(); stage.style.cursor = 'grab'; }
+    if (hourglass.dragging()) { hourglass.release(); stage.style.cursor = 'grab'; }
     if (clock.dragging()) { const r = clock.release(); stage.style.cursor = 'grab'; if (r.click && window.SL.focus) window.SL.focus.startPause(); }
   };
   addEventListener('pointerup', (e) => {
@@ -4185,7 +4185,7 @@ const Ascii = (() => {
     $('keysList').hidden = !open; $('keysBtn').setAttribute('aria-expanded', String(open)); $('keysArrow').textContent = open ? '▾' : '▸';
   };
   $('ambBtn').classList.toggle('on', ambience);
-  function toggleGuitar() { if (center === 'guitar') showClock(); else showGuitarView(); }
+  function toggleHourglass() { if (center === 'hourglass') showClock(); else showHourglassView(); }
 
   // ---------- keys and idle ----------
   addEventListener('keydown', (e) => {
@@ -4197,7 +4197,7 @@ const Ascii = (() => {
     else if (e.key === 'l' || e.key === 'L') $('luteBtn').click();
     else if (e.key === 't' || e.key === 'T') $('timerBtn').click();
     else if (e.key === 'p' || e.key === 'P') Focus.startPause();
-    else if (e.key === 'g' || e.key === 'G') toggleGuitar();
+    else if (e.key === 'g' || e.key === 'G') toggleHourglass();
     else if (e.key === 'a' || e.key === 'A') setAmbience(!ambience);
     else if (e.key === 'f' || e.key === 'F') $('fsBtn').click();
     else if (e.key === 'i' || e.key === 'I') $('statsBtn').click();
@@ -4206,10 +4206,10 @@ const Ascii = (() => {
     poke();
   });
   let idleT = 0;
-  function poke() { document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => { if (Engine.isPlaying() && !$('picker').classList.contains('open') && drag == null && !guitar.dragging() && !clock.dragging() && !$('clockUi').matches(':hover') && $('keysList').hidden && !$('lute').matches(':hover') && !$('focus').matches(':hover') && !$('bar').matches(':hover')) document.body.classList.add('idle'); }, 4000); }
+  function poke() { document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => { if (Engine.isPlaying() && !$('picker').classList.contains('open') && drag == null && !hourglass.dragging() && !clock.dragging() && !$('clockUi').matches(':hover') && $('keysList').hidden && !$('lute').matches(':hover') && !$('focus').matches(':hover') && !$('bar').matches(':hover')) document.body.classList.add('idle'); }, 4000); }
   addEventListener('pointermove', poke); addEventListener('pointerdown', poke);
 
-  window.SL = { start, setPlayIcon, poke, sceneId: () => current.id, store, guitarRoll: () => guitar._roll(), setBreakAmbience, center: () => center, showClock, showGuitar: showGuitarView, clock, focus: null };
+  window.SL = { start, setPlayIcon, poke, sceneId: () => current.id, store, hourglassRoll: () => hourglass._roll(), setBreakAmbience, center: () => center, showClock, showHourglass: showHourglassView, clock, focus: null };
   $('nowName').textContent = current.name;
   $('nowSub').textContent = current.tags.join(' · ') + '  —  ' + current.blurb;
   resize(); wake();
@@ -4507,7 +4507,7 @@ const Focus = (() => {
     $('statsBtn').classList.toggle('on', open);
     if (open) render();
   }
-  $('timerBtn').onclick = () => { if (window.SL.center() !== 'clock') window.SL.showClock(); else window.SL.showGuitar(); };
+  $('timerBtn').onclick = () => { if (window.SL.center() !== 'clock') window.SL.showClock(); else window.SL.showHourglass(); };
   $('statsBtn').onclick = () => toggle();
   $('focusClose').onclick = () => toggle(false);
   $('fStart').onclick = startPause;
