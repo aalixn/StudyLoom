@@ -40,7 +40,7 @@ Older versions are listed on the [Releases](../../releases) page.
 - **16 animated ASCII scenes.** Every scene is drawn in text characters on a canvas, one colour family per scene.
 - **Seamless motion.** Scenes never restart or jump; clouds drift, fires crackle and fish swim.
 - **Focus timer.** A Pomodoro / countdown timer with a record of focus time kept by day.
-- **A guitar in the middle of the player,** also drawn in text characters.
+- **An hourglass in the middle of the player,** also drawn in text characters. Drag it to turn it; while a focus round or break runs, its sand shows the time that's left.
 - Runs offline, with no accounts and no tracking.
 
 ## The scenes
@@ -87,7 +87,7 @@ npm run dist:win        # Windows installer (run on Windows)
 ## How it works
 
 - `main.js`: the Electron shell.
-- `index.html`: the player, scenes list, music engine, guitar and focus timer, all in one file.
+- `index.html`: the player, scenes list, music engine, hourglass, focus clock and focus timer, all in one file.
 - `ascii.js`: the ASCII scene engine, which is also embedded in `index.html`. Each scene is a stack of layers with `init`, `tick` and `paint`, coloured by a per-scene theme.
 
 ## License
