@@ -16,8 +16,10 @@
   canvas#guitar.off { opacity: 0; }
   canvas#clock3d { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; transition: opacity .6s ease; }
   canvas#clock3d.off { opacity: 0; }
-  #clockUi { position: fixed; left: 50%; top: 70%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; transition: opacity .6s ease; }
-  #clockUi.off { opacity: 0; }
+  #clockUi { position: fixed; left: 50%; top: 70%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
+  #clockUi > * { transition: opacity .7s cubic-bezier(.2,.7,.2,1), transform .7s cubic-bezier(.2,.7,.2,1); }
+  #clockUi > :nth-child(3) { transition-delay: .08s; } #clockUi > :nth-child(4) { transition-delay: .22s; }
+  #clockUi.off > * { opacity: 0 !important; transform: translateY(10px); transition-duration: .3s; transition-delay: 0s; }
   #clockUi.off * { pointer-events: none !important; }
   #cStrip { display: flex; gap: 5px; align-items: center; }
   #cStrip i { display: block; height: 5px; border-radius: 3px; background: rgba(255,255,255,.16); transition: background .6s, opacity .6s; }
@@ -1757,7 +1759,7 @@ const Clock = (() => {
     let yaw = 0, pitch = 0.08, dragging = false, lx = 0, ly = 0, moved = 0;
     let text = '25:00', mode = 'idle', lay = layout(text), pts = new Float32Array(0), np = 0, TT = new Float32Array(0), nT = 0;
     let tr = null, piles = new Map(), parts = [], sceneId = 'study', fx = FX.study, S = {}, t = 0, breathT0 = 0, inhale = true, dripT = 0;
-    let hit = { x0: 0, y0: 0, x1: -1, y1: -1 }, U = 40, morph = null, ptsOwner = [], gold = false, cheerT = -9;
+    let hit = { x0: 0, y0: 0, x1: -1, y1: -1 }, U = 40, morph = null, ptsOwner = [], gold = false, cheerT = -9, backdrop = 0;
     const GOLD = [245, 212, 138];
 
     function resize(w, h, d) {
@@ -2033,7 +2035,7 @@ const Clock = (() => {
         for (const c of tr.to) {
           const lq = cl((ip - dl(X.st[1], c) * 0.3) / 0.7); if (lq <= 0) continue;
           const q = ease(lq), o = inF(q, c.rnd, c);
-          if (lq > 0.62) cube(c, o, (c.rnd[2] - 0.5) * (1 - q) * 3, 0.25 + 0.75 * sm(0.62, 1, lq), 0.5 + 0.5 * sm(0.62, 1, lq), tt2);
+          if (lq > 0.5) { const g2 = sm(0.5, 1, lq); cube(c, o, (c.rnd[2] - 0.5) * (1 - q) * 3, g2, 0.4 + 0.6 * g2, tt2); } // the block grows smoothly out of its bits
           if (lq < 0.92) { const b = sm(0, 0.25, lq) * (1 - sm(0.72, 0.92, lq)), col = mix(X.ac2, X.ac, lq), j = 1 + (1 - lq) * 1.5; for (const p of c.ps) bit(c, p, inF(q, p.r, c), j, col, b); }
         }
         if (P >= 1) { const done = tr.kind === 'exit' ? tr.onDone : null; tr = null; build(); if (done) done(); }
@@ -2134,6 +2136,10 @@ const Clock = (() => {
       if (parts.length > 400 || parts.some((p) => p.dead)) parts = parts.filter((p) => !p.dead);
       if (fx.special) fx.special(t, dt, S, (x, y, z, r, gg, b, code) => { const e = edge(x, y); put(x, y, z, r * e, gg * e, b * e, code); });
 
+      // the dark backdrop: in once the numbers are almost formed, out as soon as the clock starts to leave
+      const P = tr ? cl((t - tr.t0) / tr.dur) : 1;
+      const want = !tr || tr.kind === 'swap' || (tr.kind === 'enter' && P > 0.8) ? 1 : 0;
+      backdrop += (want - backdrop) * (1 - Math.exp(-dt / (want ? 0.5 : 0.25)));
       paint();
     }
 
@@ -2144,7 +2150,7 @@ const Clock = (() => {
       ctx.translate(ox, oy); ctx.scale(U * 14, U * 5.6);
       const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
       gr.addColorStop(0, 'rgba(0,0,0,0.82)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.7)'); gr.addColorStop(0.8, 'rgba(0,0,0,0.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = gr; ctx.fillRect(-1, -1, 2, 2);
+      ctx.globalAlpha = backdrop; ctx.fillStyle = gr; ctx.fillRect(-1, -1, 2, 2); ctx.globalAlpha = 1;
       ctx.restore();
       if (dr1 < dr0) return;
       ctx.font = font; ctx.textBaseline = 'top';
@@ -2196,7 +2202,7 @@ const Clock = (() => {
     }
     return {
       resize, draw, setScene, hitTest, grab, dragTo, release, enter, exit,
-      dragging: () => dragging, breathIn: () => inhale, busy: () => !!tr, swapping: () => !!tr && tr.kind === 'swap',
+      dragging: () => dragging, breathIn: () => inhale, entering: () => !!tr && tr.kind === 'enter', busy: () => !!tr, swapping: () => !!tr && tr.kind === 'swap',
       bottom: () => oy + unitPx * CY * 1.35 + line,
       _debug: () => ({ np, nT, parts: parts.length, piles: piles.size, cols, rows, ns, mode, tr: !!tr }),
     };
@@ -3832,7 +3838,7 @@ const Ascii = (() => {
     showGuitar = center === 'guitar';
     $('guitar').classList.toggle('off', !showGuitar);
     $('clock3d').classList.toggle('off', center !== 'clock' && !clockLeaving);
-    $('clockUi').classList.toggle('off', center !== 'clock');
+    if (center !== 'clock') $('clockUi').classList.add('off'); // they come back in drawClock, once the clock has formed
   }
   function clockInfo() {
     const F = window.SL && window.SL.focus, st = F ? F.state() : { phase: 'idle', running: false };
@@ -3842,6 +3848,7 @@ const Ascii = (() => {
   function showClock() {
     if (center === 'clock') return;
     center = 'clock'; clockLeaving = false;
+    $('clockUi').classList.add('off');
     clock.enter(clockInfo());
     applyCenter(); wake();
   }
@@ -3849,10 +3856,10 @@ const Ascii = (() => {
     if (center === 'guitar') return;
     center = 'guitar'; clockLeaving = true;
     $('clockUi').classList.add('off');
-    clock.exit(() => { clockLeaving = false; applyCenter(); });
-    // the guitar comes back as the clock finishes scattering
+    // the controls fade first, then the clock scatters into the scene, then the guitar comes back
+    setTimeout(() => { if (center === 'guitar') clock.exit(() => { clockLeaving = false; applyCenter(); }); }, 250);
     $('guitar').classList.add('off'); showGuitar = false;
-    setTimeout(() => { if (center === 'guitar') { showGuitar = true; $('guitar').classList.remove('off'); } }, 1200);
+    setTimeout(() => { if (center === 'guitar') { showGuitar = true; $('guitar').classList.remove('off'); } }, 1500);
   }
   applyCenter();
   let W = 0, H = 0, dpr = 1;
@@ -3915,6 +3922,8 @@ const Ascii = (() => {
     const st = F ? F.state() : { phase: 'idle', running: false, round: 0, mode: 'pomo', every: 4 };
     const brk = st.phase === 'short' || st.phase === 'long';
     clock.draw(dt, T, clockInfo());
+    const uiOn = center === 'clock' && !clock.entering();
+    if ($('clockUi').classList.contains('off') === uiOn) $('clockUi').classList.toggle('off', !uiOn);
     let lbl;
     if (clock.swapping()) lbl = brk ? 'round done · nice work' : 'back to focus';
     else if (st.mode === 'watch') lbl = st.phase === 'idle' ? 'stopwatch ready · click the clock to start' : (st.running ? '' : 'paused · ') + F.watchLabel();
