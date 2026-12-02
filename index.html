@@ -1786,7 +1786,8 @@ const Clock = (() => {
     const cx = (gx - 1) / 2, width = Math.max(1, gx - 1);
     const cells = raw.map(([c, r, col, g]) => { on.set(c + ',' + r, col); return { x: c - cx + 0.5, y: CY - r - 0.5, col, c, r, g, k: c + ',' + r, n: width > 1 ? c / (width - 1) : 0.5 }; });
     const bottoms = cells.filter((q) => !on.has(q.c + ',' + (q.r + 1)));
-    return { cells, on, cx, width, bottoms };
+    const gOf = new Map(cells.map((q) => [q.k, q.g]));
+    return { cells, on, cx, width, bottoms, gOf };
   }
 
   function create(canvas) {
@@ -1796,6 +1797,11 @@ const Clock = (() => {
     let yaw = 0, pitch = 0.08, dragging = false, lx = 0, ly = 0, moved = 0;
     let text = '25:00', mode = 'idle', lay = layout(text), pts = new Float32Array(0), np = 0, TT = new Float32Array(0), nT = 0;
     let tr = null, piles = new Map(), parts = [], sceneId = 'study', fx = FX.study, S = {}, t = 0, breathT0 = 0, inhale = true, dripT = 0;
+    // natural motion: 'float' (sway and bob), 'drift' (wanders like it's carried on air), 'hang' (swings gently
+    // as if hung from above), 'buoy' (rides slow waves), 'alive' (each digit floats on its own), 'pulse' (breathes
+    // with the kick drum)
+    let motion = 'float', gOffOn = false, beatS = 0, clk = false, curOff = [0, 0, 0], ptsGlyph = new Int8Array(0);
+    const ZERO = [0, 0, 0], gOff = Array.from({ length: 12 }, () => [0, 0, 0]);
     let hit = { x0: 0, y0: 0, x1: -1, y1: -1 }, U = 40, morph = null, ptsOwner = [], gold = false, cheerT = -9, backdrop = 0;
     const GOLD = [245, 212, 138];
 
@@ -1822,7 +1828,7 @@ const Clock = (() => {
       builtFor = text + '|' + ns;
       lay = layout(text);
       const on = lay.on, has = (c, r) => on.has(c + ',' + r);
-      const s = 1 / (ns - 1), nd = Math.max(3, Math.ceil(D * ns)), sz = D / (nd - 1), a = [], own = [];
+      const s = 1 / (ns - 1), nd = Math.max(3, Math.ceil(D * ns)), sz = D / (nd - 1), a = [], own = [], ownG = [];
       for (const q of lay.cells) {
         const x0 = q.x - 0.5, y0 = q.y + 0.5, col = q.col, n0 = a.length;
         for (let i = 0; i < ns; i++) for (let j = 0; j < ns; j++) {
@@ -1836,9 +1842,9 @@ const Clock = (() => {
           if (!has(q.c, q.r - 1)) a.push(x0 + u, y0, z, 0, 1, 0, col);
           if (!has(q.c, q.r + 1)) a.push(x0 + u, y0 - 1, z, 0, -1, 0, col);
         }
-        for (let i = n0; i < a.length; i += 7) own.push(q.k);
+        for (let i = n0; i < a.length; i += 7) { own.push(q.k); ownG.push(q.g); }
       }
-      pts = new Float32Array(a); np = a.length / 7; ptsOwner = own;
+      pts = new Float32Array(a); np = a.length / 7; ptsOwner = own; ptsGlyph = Int8Array.from(ownG);
     }
     // one whole cube, centred on the origin, for the transitions (the cubes come apart, so every face shows)
     function buildT() {
@@ -1962,23 +1968,35 @@ const Clock = (() => {
           else morph = startMorph(old, lay);
         }
       }
+      // a smooth wander that never quite repeats
+      const nz3 = (a, f) => sin(t * f + a) * 0.6 + sin(t * f * 1.73 + a * 2.1) * 0.3 + sin(t * f * 2.91 + a * 3.7) * 0.1;
+      let tYaw = 0.2 * sin(t * 0.22), tPitch = 0.07 * sin(t * 0.15) + 0.06, bob = 0.12 * sin(t * 0.6), roll = 0, offX = 0, pivotY = 0, pulse = 1;
+      gOffOn = false;
+      if (motion === 'drift') { tYaw = 0.16 * nz3(0.3, 0.17); tPitch = 0.05 + 0.05 * nz3(1.7, 0.13); roll = 0.03 * nz3(4.1, 0.19); offX = 0.3 * nz3(2.3, 0.09); bob = 0.16 * nz3(5.2, 0.23); }
+      else if (motion === 'hang') { roll = 0.055 * sin(t * 0.75) + 0.012 * sin(t * 1.9); pivotY = CY + 9; tYaw = 0.12 * sin(t * 0.31); tPitch = 0.06; bob = 0.03 * sin(t * 1.5); }
+      else if (motion === 'buoy') { bob = 0.2 * sin(t * 0.8) + 0.07 * sin(t * 1.9 + 1); roll = 0.04 * sin(t * 0.8 + 0.9) + 0.015 * sin(t * 1.9); tPitch = 0.06 + 0.05 * sin(t * 0.8 + 1.6); tYaw = 0.12 * sin(t * 0.2); }
+      else if (motion === 'alive') { bob = 0.04 * sin(t * 0.6); tYaw = 0.14 * sin(t * 0.2); gOffOn = true; for (let i = 0; i < gOff.length; i++) { gOff[i][1] = 0.24 * sin(t * 0.9 + i * 1.25); gOff[i][2] = 0.16 * sin(t * 0.6 + i * 2.1); } }
+      else if (motion === 'pulse') { beatS += (Math.min(1, info.beat || 0) - beatS) * (1 - Math.exp(-dt / 0.07)); pulse = 1 + 0.035 * beatS; }
       if (!dragging) {
         const k = 1 - Math.exp(-dt / 2.2);
-        yaw += (0.2 * sin(t * 0.22) - yaw) * k;
-        pitch += (0.07 * sin(t * 0.15) + 0.06 - pitch) * k;
+        yaw += (tYaw - yaw) * k;
+        pitch += (tPitch - pitch) * k;
       }
+      const crl = cos(roll), srl = sin(roll);
       const breathe = mode === 'break' && !tr && !paused;
       const bp = (t - breathT0) / 8, wave = sin(TAU * bp - PI / 2);
       inhale = cos(TAU * bp - PI / 2) > 0;
-      const g = breathe ? 1 + 0.04 * wave : 1;
+      const g = (breathe ? 1 + 0.04 * wave : 1) * pulse;
       const colonB = breathe ? 0.55 + 0.45 * (0.5 + 0.5 * wave) : paused ? 0.6 : 0.75 + 0.25 * sin(t * 1.2);
-      const bob = 0.12 * sin(t * 0.6);
       U = unitPx * Math.min(1, 25 / Math.max(25, lay.width));
       zb.fill(0); Cb.fill(0); dr0 = rows; dr1 = -1; dc0 = cols; dc1 = -1;
       const cyw = cos(yaw), syw = sin(yaw), cp = cos(pitch), sp = sin(pitch);
 
       const put = (x, y, z, r, gg, b, code, bias) => {
-        y += bob;
+        if (clk) { // the clock (not the particles round it) bobs, drifts and swings
+          if (roll) { const yy = y - pivotY, xr = x * crl - yy * srl; y = x * srl + yy * crl + pivotY; x = xr; }
+          x += offX; y += bob;
+        }
         const x1 = x * cyw + z * syw, z1 = -x * syw + z * cyw, y2 = y * cp - z1 * sp, zz = y * sp + z1 * cp + K2;
         if (zz < 1) return -1;
         const f = (U * K2) / zz, c = Math.floor((ox + x1 * f) / cw), row = Math.floor((oy - y2 * f) / line);
@@ -2027,11 +2045,12 @@ const Clock = (() => {
           else { const k = 1 + sw.amt * band; r *= k; gg *= k; bl *= k; }
         }
         if (fl > 0) { const w = fl * (0.5 + 0.5 * key) * br; r += 215 * w; gg += 225 * w; bl += 245 * w; }
-        put(x * g, y * g, z * g, r, gg, bl, BLOCK, -vz * 0.25);
+        put((x + curOff[0]) * g, (y + curOff[1]) * g, (z + curOff[2]) * g, r, gg, bl, BLOCK, -vz * 0.25);
       };
       const cube = (c, o, rx, s, br, tint) => {
         if (s < 0.02 || br < 0.02) return;
         const cr = cos(rx), sr = sin(rx), colon = c.col > 0;
+        curOff = gOffOn ? gOff[c.g || 0] : ZERO;
         for (let i = 0; i < nT; i++) {
           const k = i * 6, x = TT[k] * s, y = TT[k + 1] * s, z = TT[k + 2] * s;
           shade(c.x + o[0] + x, c.y + o[1] + y * cr - z * sr, o[2] + y * sr + z * cr, TT[k + 3], TT[k + 4] * cr - TT[k + 5] * sr, TT[k + 4] * sr + TT[k + 5] * cr, tint, br, colon);
@@ -2039,12 +2058,13 @@ const Clock = (() => {
       };
 
       // the clock
+      clk = true;
       if (!tr && morph) {
         const tint = mode === 'break' ? breakTint() : gold ? GOLD : WHITE, q = (t - morph.t0) / morph.dur, Z = [0, 0, 0];
         if (q >= 1) morph = null;
         else {
           const keep = morph.keep;
-          for (let i = 0; i < np; i++) { if (!keep.has(ptsOwner[i])) continue; const o = i * 7; shade(pts[o], pts[o + 1], pts[o + 2], pts[o + 3], pts[o + 4], pts[o + 5], tint, 1, pts[o + 6] > 0); }
+          for (let i = 0; i < np; i++) { if (!keep.has(ptsOwner[i])) continue; const o = i * 7; curOff = gOffOn ? gOff[ptsGlyph[i]] : ZERO; shade(pts[o], pts[o + 1], pts[o + 2], pts[o + 3], pts[o + 4], pts[o + 5], tint, 1, pts[o + 6] > 0); }
           for (const m of morph.moves) {
             const e = ease(cl((q - m.d) / 0.7)), u = 1 - e, hop = sin(PI * e);
             cube(m.b, [(m.a.x - m.b.x) * u, (m.a.y - m.b.y) * u + hop * 0.25, -hop * 0.7], m.spin * hop * 0.9, 1 - 0.12 * hop, 1, tint);
@@ -2055,7 +2075,7 @@ const Clock = (() => {
       }
       if (!tr && !morph) {
         const tint = mode === 'break' ? breakTint() : gold ? GOLD : WHITE;
-        for (let i = 0; i < np; i++) { const o = i * 7; shade(pts[o], pts[o + 1], pts[o + 2], pts[o + 3], pts[o + 4], pts[o + 5], tint, 1, pts[o + 6] > 0); }
+        for (let i = 0; i < np; i++) { const o = i * 7; curOff = gOffOn ? gOff[ptsGlyph[i]] : ZERO; shade(pts[o], pts[o + 1], pts[o + 2], pts[o + 3], pts[o + 4], pts[o + 5], tint, 1, pts[o + 6] > 0); }
       } else if (tr) {
         const X = tr.X, P = cl((t - tr.t0) / tr.dur), op = tr.kind === 'exit' ? P : P / 0.55, ip = tr.kind === 'enter' ? P : (P - 0.42) / 0.58;
         const tf = tr.fm === 'break' ? breakTint() : WHITE, tt2 = tr.tm === 'break' ? breakTint() : WHITE;
@@ -2089,7 +2109,7 @@ const Clock = (() => {
         const up = cl(cp * KEY[1] + sp * KEY[2]), front = cl(-syw * KEY[0] + cyw * sp * KEY[1] - cyw * cp * KEY[2]);
         const cu = mix([0, 0, 0], pc, 0.7 + 0.3 * up), cf = mix([0, 0, 0], pc, 0.55 + 0.35 * front);
         for (const [k, arr] of piles) {
-          const [c, r] = k.split(',').map(Number), x0 = c - lay.cx, top = CY - r;
+          const [c, r] = k.split(',').map(Number), go = gOffOn ? gOff[lay.gOf.get(k) || 0] : ZERO, x0 = c - lay.cx + go[0], top = CY - r + go[1];
           for (let si = 0; si < 5; si++) {
             arr[si] = Math.max(0, arr[si] - (fx.fall ? fx.fall.melt : 0.001) * kf);
             const h = arr[si]; if (h < 0.02) continue;
@@ -2122,6 +2142,7 @@ const Clock = (() => {
       }
 
       // particles
+      clk = false; curOff = ZERO;
       if (fx.fall && fx.fall.drips && !tr && lay.bottoms.length) {
         dripT -= dt;
         if (dripT <= 0) { dripT = rr(0.25, 0.6); const q = pick(lay.bottoms); parts.push({ kind: 'drip', x: q.x - 0.35 + rr(0, 0.7), y: q.y - 0.53, z: -HZ + 0.02, vy: 0, hang: rr(0.7, 1.3) }); }
@@ -2246,7 +2267,7 @@ const Clock = (() => {
       return { click: moved < 6 };
     }
     return {
-      resize, draw, setScene, hitTest, grab, dragTo, release, enter, exit,
+      resize, draw, setScene, hitTest, grab, dragTo, release, enter, exit, setMotion: (m) => { motion = m; },
       dragging: () => dragging, breathIn: () => inhale, entering: () => !!tr && tr.kind === 'enter', busy: () => !!tr, swapping: () => !!tr && tr.kind === 'swap',
       bottom: () => oy + unitPx * CY * 1.35 + line,
       _debug: () => ({ np, nT, parts: parts.length, piles: piles.size, cols, rows, ns, mode, tr: !!tr }),
@@ -3888,7 +3909,7 @@ const Ascii = (() => {
   function clockInfo() {
     const F = window.SL && window.SL.focus, st = F ? F.state() : { phase: 'idle', running: false };
     const brk = st.phase === 'short' || st.phase === 'long';
-    return { text: F ? F.text() : '25:00', mode: st.phase === 'idle' ? 'idle' : brk ? 'break' : 'focus', paused: st.phase !== 'idle' && !st.running, gold: !!(F && F.pastBest()) };
+    return { text: F ? F.text() : '25:00', mode: st.phase === 'idle' ? 'idle' : brk ? 'break' : 'focus', paused: st.phase !== 'idle' && !st.running, gold: !!(F && F.pastBest()), beat: Engine.signals().beat };
   }
   function showClock() {
     if (center === 'clock') return;
